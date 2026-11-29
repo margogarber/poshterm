@@ -16,3 +16,8 @@ interpreter, client-server).
 
 ## Репозиторій
 https://github.com/margogarber/poshterm
+
+## Структура
+- `PoshTerm/Data` — моделі, міграції SQLite (GRDB) і репозиторії (шаблон Repository) — ЛР2;
+- `PoshTermTests` — unit-тести репозиторіїв на БД у пам'яті;
+- `docs/db` — схема БД `schema.sql`; `docs/uml` — UML-діаграми.

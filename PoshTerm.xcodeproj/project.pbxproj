@@ -6,11 +6,31 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		C0A1B2C3D4E5F60000000010 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = C0A1B2C3D4E5F60000000020 /* GRDB */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C0A1B2C3D4E5F60000000012 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C0A1B2C3D4E5F60000000009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C0A1B2C3D4E5F60000000006;
+			remoteInfo = PoshTerm;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		C0A1B2C3D4E5F60000000011 /* PoshTermTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PoshTermTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0A1B2C3D4E5F60000000001 /* PoshTerm.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PoshTerm.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		C0A1B2C3D4E5F60000000013 /* PoshTermTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PoshTermTests;
+			sourceTree = "<group>";
+		};
 		C0A1B2C3D4E5F60000000002 /* PoshTerm */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = PoshTerm;
@@ -19,10 +39,18 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		C0A1B2C3D4E5F60000000014 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C0A1B2C3D4E5F60000000003 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C0A1B2C3D4E5F60000000010 /* GRDB in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -33,6 +61,7 @@
 			isa = PBXGroup;
 			children = (
 				C0A1B2C3D4E5F60000000002 /* PoshTerm */,
+				C0A1B2C3D4E5F60000000013 /* PoshTermTests */,
 				C0A1B2C3D4E5F60000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +70,7 @@
 			isa = PBXGroup;
 			children = (
 				C0A1B2C3D4E5F60000000001 /* PoshTerm.app */,
+				C0A1B2C3D4E5F60000000011 /* PoshTermTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -48,6 +78,29 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		C0A1B2C3D4E5F60000000016 /* PoshTermTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C0A1B2C3D4E5F60000000019 /* Build configuration list for PBXNativeTarget "PoshTermTests" */;
+			buildPhases = (
+				C0A1B2C3D4E5F60000000015 /* Sources */,
+				C0A1B2C3D4E5F60000000014 /* Frameworks */,
+				C0A1B2C3D4E5F60000000017 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C0A1B2C3D4E5F60000000018 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C0A1B2C3D4E5F60000000013 /* PoshTermTests */,
+			);
+			name = PoshTermTests;
+			packageProductDependencies = (
+			);
+			productName = PoshTermTests;
+			productReference = C0A1B2C3D4E5F60000000011 /* PoshTermTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		C0A1B2C3D4E5F60000000006 /* PoshTerm */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = C0A1B2C3D4E5F6000000000B /* Build configuration list for PBXNativeTarget "PoshTerm" */;
@@ -65,6 +118,7 @@
 			);
 			name = PoshTerm;
 			packageProductDependencies = (
+				C0A1B2C3D4E5F60000000020 /* GRDB */,
 			);
 			productName = PoshTerm;
 			productReference = C0A1B2C3D4E5F60000000001 /* PoshTerm.app */;
@@ -83,6 +137,10 @@
 					C0A1B2C3D4E5F60000000006 = {
 						CreatedOnToolsVersion = 16.0;
 					};
+					C0A1B2C3D4E5F60000000016 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = C0A1B2C3D4E5F60000000006;
+					};
 				};
 			};
 			buildConfigurationList = C0A1B2C3D4E5F6000000000A /* Build configuration list for PBXProject "PoshTerm" */;
@@ -94,17 +152,28 @@
 			);
 			mainGroup = C0A1B2C3D4E5F60000000004;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				C0A1B2C3D4E5F60000000021 /* XCRemoteSwiftPackageReference "GRDB.swift" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C0A1B2C3D4E5F60000000005 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				C0A1B2C3D4E5F60000000006 /* PoshTerm */,
+				C0A1B2C3D4E5F60000000016 /* PoshTermTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		C0A1B2C3D4E5F60000000017 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C0A1B2C3D4E5F60000000008 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -115,6 +184,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		C0A1B2C3D4E5F60000000015 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C0A1B2C3D4E5F60000000007 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -123,6 +199,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C0A1B2C3D4E5F60000000018 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C0A1B2C3D4E5F60000000006 /* PoshTerm */;
+			targetProxy = C0A1B2C3D4E5F60000000012 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		C0A1B2C3D4E5F6000000000C /* Debug */ = {
@@ -194,7 +278,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1;
+				MARKETING_VERSION = 0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = ua.kpi.garber.PoshTerm;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -219,11 +303,45 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1;
+				MARKETING_VERSION = 0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = ua.kpi.garber.PoshTerm;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		C0A1B2C3D4E5F6000000001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.2;
+				PRODUCT_BUNDLE_IDENTIFIER = ua.kpi.garber.PoshTermTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PoshTerm.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PoshTerm";
+			};
+			name = Debug;
+		};
+		C0A1B2C3D4E5F6000000001B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.2;
+				PRODUCT_BUNDLE_IDENTIFIER = ua.kpi.garber.PoshTermTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PoshTerm.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PoshTerm";
 			};
 			name = Release;
 		};
@@ -248,7 +366,35 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		C0A1B2C3D4E5F60000000019 /* Build configuration list for PBXNativeTarget "PoshTermTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C0A1B2C3D4E5F6000000001A /* Debug */,
+				C0A1B2C3D4E5F6000000001B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		C0A1B2C3D4E5F60000000021 /* XCRemoteSwiftPackageReference "GRDB.swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/groue/GRDB.swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 7.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C0A1B2C3D4E5F60000000020 /* GRDB */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C0A1B2C3D4E5F60000000021 /* XCRemoteSwiftPackageReference "GRDB.swift" */;
+			productName = GRDB;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = C0A1B2C3D4E5F60000000009 /* Project object */;
 }
