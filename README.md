@@ -1,4 +1,4 @@
-# PoshTerm for macOS
+# PoshTerm — PowerShell terminal for macOS
 
 Нативний термінал для PowerShell 7 (pwsh) на macOS: Swift 6 + SwiftUI.
 
