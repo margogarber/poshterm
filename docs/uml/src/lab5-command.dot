@@ -1,0 +1,42 @@
+digraph G { graph [fontname="DejaVu Sans", rankdir=TB, nodesep=0.35, ranksep=0.6, dpi=200, pad=0.2];
+node [shape=plain, fontname="DejaVu Sans", fontsize=11]; edge [fontname="DejaVu Sans", fontsize=9, color="#333333"];
+cmd [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«protocol»</FONT><BR/><B>TerminalCommand</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ id, title, symbol: String<BR/>+ category: CommandCategory<BR/>+ shortcut: CommandShortcut?<BR/>+ isEnabled: Bool<BR/>+ isUndoable: Bool</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ execute()<BR/>+ undo()<BR/>+ discard()</TD></TR></TABLE>>];
+inv [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Invoker»</FONT><BR/><B>CommandInvoker</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ log: [LogEntry]<BR/>+ undoStack: [TerminalCommand]<BR/>+ undoLimit = 20</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ execute(_ c): Bool<BR/>+ undoLast(): Bool<BR/>+ discardAll()</TD></TR></TABLE>>];
+cc [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Client»</FONT><BR/><B>CommandCenter</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ workspace: WorkspaceModel<BR/>+ invoker: CommandInvoker<BR/>+ showsPalette: Bool</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ commands: [TerminalCommand]<BR/>+ perform(_ c) / perform(id:)<BR/>+ submit(_ text, in pane)<BR/>+ rerun(_ cmd, in pane)</TD></TR></TABLE>>];
+ui [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EAF7EE" CELLPADDING="4"><FONT POINT-SIZE="9">«UI»</FONT><BR/><B>Меню · кнопки · ⇧⌘P</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">TerminalMenuCommands<BR/>WorkspaceView (toolbar)<BR/>CommandPaletteView<BR/>TerminalPaneView (Enter)</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">center.perform(command)</TD></TR></TABLE>>];
+run [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>RunInputCommand</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- text, source, forcedKind<BR/>- pane: TerminalPane</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ execute(): dispatcher.run(text)</TD></TR></TABLE>>];
+clr [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>ClearScreenCommand</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- session: TerminalSession<BR/>- removed: [OutputBlock]</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ execute(): session.clear()<BR/>+ undo(): session.restore(blocks)</TD></TR></TABLE>>];
+tab [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>NewTabCommand</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- workspace<BR/>- opened: WorkspaceTab?</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ execute(): workspace.openTab()<BR/>+ undo(): removeTab + shutdown</TD></TR></TABLE>>];
+spl [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>SplitPaneCommand</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- workspace<BR/>- created: TerminalPane?</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ execute(): workspace.split()<BR/>+ undo(): removePane + shutdown</TD></TR></TABLE>>];
+cls [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>ClosePaneCommand</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- workspace<BR/>- closed: (pane, location)?</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ execute(): workspace.removePane(id)<BR/>+ undo(): restorePane(pane, at)<BR/>+ discard(): pane.shutdown()</TD></TR></TABLE>>];
+rer [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>RerunFromHistoryCommand</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- pane, invoker<BR/>+ command: String?</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ execute(): invoker.execute(<BR/>   RunInputCommand(command))</TD></TR></TABLE>>];
+oth [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>Інші команди</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">SetExecutionModeCommand<BR/>InterruptCommand<BR/>FocusNextPaneCommand<BR/>SelectTabCommand, CloseTabCommand<BR/>ShowHistoryCommand, UndoLastCommand<BR/>ShowPaletteCommand</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">execute() / undo()</TD></TR></TABLE>>];
+ws [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Receiver»</FONT><BR/><B>WorkspaceModel</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ tabs: [WorkspaceTab]<BR/>+ selectedTabID: UUID<BR/>+ activePane: TerminalPane</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ openTab(), removeTab(id:), insertTab(_:at:)<BR/>+ split(), removePane(id:), restorePane(_:at:)<BR/>+ focusNextPane(), selectTab(offset:)</TD></TR></TABLE>>];
+pane [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>TerminalPane</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ dispatcher: CommandDispatcher<BR/>+ session: TerminalSession<BR/>+ input: String</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ shutdown()</TD></TR></TABLE>>];
+sess [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Receiver»</FONT><BR/><B>TerminalSession</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ blocks: [OutputBlock]<BR/>+ workingDirectory</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ clear(), restore(blocks:)<BR/>+ shutdown()</TD></TR></TABLE>>];
+disp [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Receiver · ЛР4»</FONT><BR/><B>CommandDispatcher</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ mode: ExecutionMode</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ run(_ input, source, forcing) async<BR/>+ stop()</TD></TR></TABLE>>];
+ui -> cc [arrowhead=vee, label=" perform(command)"];
+cc -> inv [arrowhead=vee, label=" execute / undoLast"];
+inv -> cmd [dir=both, arrowtail=odiamond, arrowhead=vee, label=" undoStack"];
+cc -> cmd [arrowhead=vee, style=dashed, label=" «create»", constraint=false];
+cmd -> run [dir=back, arrowtail=onormal, style=dashed];
+cmd -> clr [dir=back, arrowtail=onormal, style=dashed];
+cmd -> tab [dir=back, arrowtail=onormal, style=dashed];
+cmd -> spl [dir=back, arrowtail=onormal, style=dashed];
+cmd -> cls [dir=back, arrowtail=onormal, style=dashed];
+cmd -> rer [dir=back, arrowtail=onormal, style=dashed];
+cmd -> oth [dir=back, arrowtail=onormal, style=dashed];
+run -> pane [arrowhead=vee];
+rer -> pane [arrowhead=vee];
+clr -> sess [arrowhead=vee];
+tab -> ws [arrowhead=vee];
+spl -> ws [arrowhead=vee];
+cls -> ws [arrowhead=vee];
+rer -> run [arrowhead=vee, style=dashed, label=" «create»", constraint=false];
+ws -> pane [dir=both, arrowtail=diamond, arrowhead=vee, label=" 1..* (1..2 у вкладці)"];
+pane -> disp [arrowhead=vee];
+disp -> sess [arrowhead=vee, label=" session"];
+{rank=same; ui; cc; inv;}
+{rank=same; run; clr; tab; spl; cls; rer; oth;}
+{rank=same; ws; pane;}
+}

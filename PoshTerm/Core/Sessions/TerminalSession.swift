@@ -224,6 +224,13 @@ final class TerminalSession: ObservableObject {
         blocks.removeAll()
     }
 
+    /// Скасування очищення (ЛР5, `ClearScreenCommand`): прибрані блоки повертаються
+    /// перед тими, що з'явились після очищення.
+    func restore(blocks saved: [OutputBlock]) {
+        let present = Set(blocks.map(\.id))
+        blocks = saved.filter { !present.contains($0.id) } + blocks
+    }
+
     // MARK: - PowerShellHost: виконання в pwsh
 
     func runInPwsh(_ command: String) async -> Int {

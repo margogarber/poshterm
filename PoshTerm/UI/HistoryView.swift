@@ -1,10 +1,12 @@
 import SwiftUI
 
 /// Історія команд з БД (⌘Y): пошук за підрядком, код виходу, папка, час і тривалість.
-/// Подвійний клік або «Вставити» — команда повертається в рядок вводу.
+/// Подвійний клік або «Вставити» — команда повертається в рядок вводу;
+/// «Виконати» — повтор через команду `RerunFromHistoryCommand` (ЛР5).
 struct HistoryView: View {
     let repository: any HistoryRepository
     var onInsert: (String) -> Void
+    var onRun: ((String) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -42,6 +44,15 @@ struct HistoryView: View {
                 Spacer()
                 Button("Закрити") { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                if let onRun {
+                    Button("Виконати") {
+                        if let selection, let entry = entries.first(where: { $0.id == selection }) {
+                            dismiss()
+                            onRun(entry.command)
+                        }
+                    }
+                    .disabled(selection == nil)
+                }
                 Button("Вставити в рядок вводу") {
                     if let selection { insert(selection) }
                 }
