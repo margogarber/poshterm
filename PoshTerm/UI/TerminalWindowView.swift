@@ -1,44 +1,44 @@
 import AppKit
 import SwiftUI
 
-/// Форма 1 — вікно терміналу. Створює для вікна власну сесію і контекст стратегій
-/// (`CommandDispatcher`) рівно один раз і передає їх у `TerminalPaneView`.
+/// Форма 1 — вікно терміналу. Створює для вікна модель вкладок (одержувач команд),
+/// ініціатор і клієнт команд (`CommandCenter`) рівно один раз.
 struct TerminalWindowView: View {
     private let environment: AppEnvironment
-    @StateObject private var dispatcher: CommandDispatcher
+    @StateObject private var center: CommandCenter
 
     init(environment: AppEnvironment) {
         self.environment = environment
-        _dispatcher = StateObject(wrappedValue: CommandDispatcher(
-            session: TerminalSession(history: environment.history),
-            assistant: environment.assistant))
+        _center = StateObject(wrappedValue: CommandCenter(
+            workspace: WorkspaceModel(makePane: { directory in environment.makePane(in: directory) })))
     }
 
     var body: some View {
-        TerminalPaneView(theme: environment.theme,
-                         dispatcher: dispatcher,
-                         session: dispatcher.session,
-                         databaseWarning: environment.databaseWarning)
+        WorkspaceView(theme: environment.theme,
+                      center: center,
+                      workspace: center.workspace,
+                      invoker: center.invoker,
+                      databaseWarning: environment.databaseWarning)
+            // Меню «Термінал» отримує команди саме цього вікна, коли воно активне.
+            .focusedSceneObject(center)
+            .onDisappear { center.shutdown() }
     }
 }
 
-/// Вміст вікна: вивід блоками, рядок вводу з промптом і значком стратегії,
-/// перемикач режиму виконання, пропозиція AI, історія команд з БД (↑↓ і ⌘Y),
-/// розмір і фон вікна з профілю.
-struct TerminalPaneView: View {
+/// Вміст вікна: рядок вкладок, одна або дві панелі (split), панель інструментів.
+/// Кожна кнопка тут лише передає готову команду ініціатору — логіки дій у вигляді немає.
+struct WorkspaceView: View {
     @ObservedObject var theme: ThemeStore
-    @ObservedObject var dispatcher: CommandDispatcher
-    @ObservedObject var session: TerminalSession
+    @ObservedObject var center: CommandCenter
+    @ObservedObject var workspace: WorkspaceModel
+    @ObservedObject var invoker: CommandInvoker
     let databaseWarning: String?
 
     @StateObject private var window = WindowReference()
-    @State private var input = ""
-    @State private var historyItems: [String] = []
-    @State private var historyIndex: Int?
-    @State private var showsHistory = false
 
     var body: some View {
         let palette = theme.palette
+        let tab = workspace.selectedTab
         VStack(spacing: 0) {
             if let warning = databaseWarning ?? theme.lastError {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
@@ -47,6 +47,222 @@ struct TerminalPaneView: View {
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.yellow)
+            }
+            TabBarView(center: center, workspace: workspace, palette: palette)
+            // Split: панелі ділять ширину порівну, між ними — тонкий роздільник.
+            HStack(spacing: 0) {
+                ForEach(Array(tab.panes.enumerated()), id: \.element.id) { index, pane in
+                    if index > 0 {
+                        Rectangle()
+                            .fill(Color(nsColor: palette.dimmed).opacity(0.5))
+                            .frame(width: 1)
+                    }
+                    TerminalPaneView(theme: theme,
+                                     center: center,
+                                     pane: pane,
+                                     dispatcher: pane.dispatcher,
+                                     session: pane.session,
+                                     isActive: pane.id == tab.activePaneID,
+                                     isSplit: tab.isSplit)
+                        .frame(minWidth: 260, maxWidth: .infinity)
+                }
+            }
+            .id(tab.id)
+        }
+        .background(Color(nsColor: palette.background).opacity(theme.profile.opacity))
+        .background(WindowAccessor { window in
+            self.window.window = window
+            applyProfile(to: window)
+        })
+        .navigationTitle("PoshTerm — \(workspace.activeDirectory)")
+        .toolbar { toolbarContent }
+        .sheet(isPresented: $center.showsPalette) {
+            CommandPaletteView(center: center, invoker: invoker)
+        }
+        .onChange(of: theme.revision) { _, _ in
+            if let window = window.window { applyProfile(to: window) }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            ModePicker(center: center, dispatcher: workspace.activePane.dispatcher)
+        }
+        ToolbarItemGroup {
+            CommandButton(center: center, id: "layout.newTab")
+            CommandButton(center: center, id: "layout.split")
+            CommandButton(center: center, id: "session.clear")
+            CommandButton(center: center, id: "history.show")
+            CommandButton(center: center, id: "history.undo")
+            CommandButton(center: center, id: "history.palette")
+            SettingsLink {
+                Label("Налаштування", systemImage: "gearshape")
+            }
+            .help("Налаштування (⌘,)")
+        }
+    }
+
+    /// Розмір вікна в символах (колонки × рядки), фон і прозорість — з профілю в БД.
+    private func applyProfile(to window: NSWindow) {
+        let palette = theme.palette
+        let profile = theme.profile
+        let charWidth = ("M" as NSString).size(withAttributes: [.font: palette.font]).width
+        let lineHeight = NSLayoutManager().defaultLineHeight(for: palette.font)
+        let width = CGFloat(profile.columns) * charWidth + 2 * OutputView.inset + 16
+        let height = CGFloat(profile.rows) * lineHeight + 2 * OutputView.inset + 46 + TabBarView.height
+        window.setContentSize(NSSize(width: width.rounded(.up), height: height.rounded(.up)))
+        window.appearance = NSAppearance(named: palette.isDark ? .darkAqua : .aqua)
+        window.isOpaque = profile.opacity >= 0.999
+        window.backgroundColor = window.isOpaque ? palette.background : .clear
+    }
+}
+
+/// Кнопка панелі інструментів для команди з каталогу: назва, значок, підказка з гарячою
+/// клавішею і доступність беруться з самої команди.
+struct CommandButton: View {
+    @ObservedObject var center: CommandCenter
+    let id: String
+
+    var body: some View {
+        if let command = center.command(id: id) {
+            Button {
+                center.perform(id: id)
+            } label: {
+                Label(command.title, systemImage: command.symbol)
+            }
+            .disabled(!command.isEnabled)
+            .help(command.shortcut.map { "\(command.title) (\($0.symbol))" } ?? command.title)
+        }
+    }
+}
+
+/// Перемикач стратегії (ЛР4); вибір теж іде через команду `SetExecutionModeCommand`,
+/// тож його можна скасувати ⌥⌘Z.
+struct ModePicker: View {
+    let center: CommandCenter
+    @ObservedObject var dispatcher: CommandDispatcher
+
+    var body: some View {
+        Picker("Режим", selection: Binding(
+            get: { dispatcher.mode },
+            set: { center.perform(SetExecutionModeCommand($0, dispatcher: dispatcher)) })) {
+            ForEach(ExecutionMode.allCases) { mode in
+                Text(mode.title).tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
+        .help("Стратегія виконання: Авто — за рядком, або закріплена (⌥⌘1…⌥⌘4)")
+    }
+}
+
+// MARK: - Вкладки
+
+/// Рядок вкладок: назва — поточна папка активної панелі; «+» і хрестики — теж команди.
+struct TabBarView: View {
+    static let height: CGFloat = 30
+
+    let center: CommandCenter
+    @ObservedObject var workspace: WorkspaceModel
+    let palette: SyntaxPalette
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(workspace.tabs.enumerated()), id: \.element.id) { index, tab in
+                TabChip(session: tab.activePane.session,
+                        number: index + 1,
+                        isSelected: tab.id == workspace.selectedTabID,
+                        isSplit: tab.isSplit,
+                        canClose: workspace.tabs.count > 1,
+                        palette: palette,
+                        onSelect: { workspace.select(tabID: tab.id) },
+                        onClose: { center.closeTab(tab.id) })
+            }
+            Button {
+                center.perform(id: "layout.newTab")
+            } label: {
+                Image(systemName: "plus")
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color(nsColor: palette.dimmed))
+            .help("Нова вкладка (⌘T)")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: Self.height)
+        .background(Color(nsColor: palette.dimmed).opacity(0.12))
+    }
+}
+
+struct TabChip: View {
+    @ObservedObject var session: TerminalSession
+    let number: Int
+    let isSelected: Bool
+    let isSplit: Bool
+    let canClose: Bool
+    let palette: SyntaxPalette
+    let onSelect: () -> Void
+    let onClose: () -> Void
+
+    private var folder: String {
+        let path = session.displayDirectory
+        return path == "~" || path == "/" ? path : (path as NSString).lastPathComponent
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: isSplit ? "rectangle.split.2x1" : "terminal")
+                .font(.system(size: 10))
+            Text(folder)
+                .lineLimit(1)
+            if session.isBusy {
+                ProgressView().controlSize(.mini)
+            }
+            if canClose {
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                }
+                .buttonStyle(.plain)
+                .help("Закрити вкладку (можна скасувати ⌥⌘Z)")
+            }
+        }
+        .font(Font(palette.smallFont as CTFont))
+        .foregroundStyle(Color(nsColor: isSelected ? palette.foreground : palette.dimmed))
+        .padding(.horizontal, 10)
+        .frame(height: 22)
+        .background(isSelected ? Color(nsColor: palette.background) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5)
+            .stroke(Color(nsColor: palette.dimmed).opacity(isSelected ? 0.5 : 0), lineWidth: 1))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onSelect)
+        .help("\(session.displayDirectory) · ⇧⌘[ ⇧⌘] — перемикання")
+    }
+}
+
+// MARK: - Панель
+
+/// Одна панель: вивід блоками, рядок вводу з промптом і значком стратегії,
+/// пропозиція AI, історія команд з БД (↑↓ і ⌘Y).
+struct TerminalPaneView: View {
+    @ObservedObject var theme: ThemeStore
+    let center: CommandCenter
+    @ObservedObject var pane: TerminalPane
+    @ObservedObject var dispatcher: CommandDispatcher
+    @ObservedObject var session: TerminalSession
+    let isActive: Bool
+    let isSplit: Bool
+
+    @State private var historyItems: [String] = []
+    @State private var historyIndex: Int?
+
+    var body: some View {
+        let palette = theme.palette
+        VStack(spacing: 0) {
+            if isSplit {
+                paneHeader(palette)
             }
             OutputView(blocks: session.blocks, palette: palette, revision: theme.revision)
             Rectangle()
@@ -58,41 +274,63 @@ struct TerminalPaneView: View {
             promptBar(palette)
         }
         .background(Color(nsColor: palette.background).opacity(theme.profile.opacity))
-        .background(WindowAccessor { window in
-            self.window.window = window
-            applyProfile(to: window)
-        })
-        .navigationTitle("PoshTerm — \(session.displayDirectory)")
-        .toolbar { toolbarContent }
-        .sheet(isPresented: $showsHistory) {
-            HistoryView(repository: session.history) { command in
-                input = command
+        .overlay {
+            // Активна панель розділеного вікна підсвічена рамкою, неактивна — трохи притлумлена.
+            if isSplit {
+                Rectangle()
+                    .stroke(isActive ? Color.accentColor : Color.clear, lineWidth: 2)
+                    .allowsHitTesting(false)
             }
         }
-        .onChange(of: theme.revision) { _, _ in
-            if let window = window.window { applyProfile(to: window) }
+        .opacity(isSplit && !isActive ? 0.8 : 1)
+        .sheet(isPresented: $pane.showsHistory) {
+            HistoryView(repository: session.history,
+                        onInsert: { command in pane.input = command },
+                        onRun: { command in center.rerun(command, in: pane) })
         }
         .onChange(of: dispatcher.suggestion) { _, suggestion in
             // Пропозиція AI потрапляє в рядок вводу, але не виконується без Enter.
-            if let suggestion { input = suggestion.command }
+            if let suggestion { pane.input = suggestion.command }
         }
-        .onDisappear { session.shutdown() }
+    }
+
+    private func paneHeader(_ palette: SyntaxPalette) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "terminal")
+            Text(session.prompt).lineLimit(1).truncationMode(.head)
+            Spacer()
+            Button {
+                center.close(pane)
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.plain)
+            .help("Закрити панель (⇧⌘W)")
+        }
+        .font(Font(palette.smallFont as CTFont))
+        .foregroundStyle(Color(nsColor: isActive ? palette.foreground : palette.dimmed))
+        .padding(.horizontal, OutputView.inset)
+        .padding(.vertical, 4)
+        .background(Color(nsColor: palette.dimmed).opacity(isActive ? 0.22 : 0.1))
+        .contentShape(Rectangle())
+        .onTapGesture { center.workspace.activate(pane) }
     }
 
     // MARK: - Рядок вводу
 
     /// Стратегія, яку диспетчер обере для поточного тексту (пропозиція AI — завжди PowerShell).
     private var pendingKind: ExecutionKind {
-        if forcedKind(for: input) != nil { return .powershell }
-        return dispatcher.strategy(for: input).kind
+        if forcedKind(for: pane.input) != nil { return .powershell }
+        return dispatcher.strategy(for: pane.input).kind
     }
 
     /// Довгий шлях у промпті скорочується до двох останніх папок, щоб не витісняти рядок вводу.
     private var shortPrompt: String {
         let directory = session.displayDirectory
-        guard directory.count > 40 else { return session.prompt }
+        let limit = isSplit ? 24 : 40
+        guard directory.count > limit else { return session.prompt }
         let parts = directory.split(separator: "/")
-        return "PS …/" + parts.suffix(2).joined(separator: "/") + ">"
+        return "PS …/" + parts.suffix(isSplit ? 1 : 2).joined(separator: "/") + ">"
     }
 
     private func promptBar(_ palette: SyntaxPalette) -> some View {
@@ -104,20 +342,23 @@ struct TerminalPaneView: View {
                 .lineLimit(1)
                 .fixedSize()
                 .help(session.prompt)
-            PromptField(text: $input,
+            PromptField(text: $pane.input,
                         font: palette.font,
                         textColor: palette.foreground,
                         placeholder: placeholder,
+                        isActive: isActive,
                         onSubmit: submit,
                         onHistory: navigateHistory,
-                        onEscape: { input = ""; historyIndex = nil; dispatcher.dismissSuggestion() })
+                        onEscape: { pane.input = ""; historyIndex = nil; dispatcher.dismissSuggestion() },
+                        onFocus: { center.workspace.activate(pane) })
             if session.isBusy {
                 ProgressView().controlSize(.small)
             }
             if session.state == .running {
-                Button("Зупинити", systemImage: "stop.fill") { dispatcher.stop() }
-                    .keyboardShortcut("c", modifiers: .control)
-                    .help("Перервати (⌃C)")
+                Button("Зупинити", systemImage: "stop.fill") {
+                    center.perform(InterruptCommand(dispatcher: dispatcher))
+                }
+                .help("Перервати (⌃C)")
             }
         }
         .padding(.horizontal, OutputView.inset)
@@ -156,43 +397,13 @@ struct TerminalPaneView: View {
         case .running: return "виконується… (⌃C — зупинити)"
         case .failed(let message): return "\(message) · ./файл і ?? AI працюють"
         case .idle:
+            if isSplit { return "команда · ⇧⌘P — усі дії" }
             switch dispatcher.mode {
-            case .auto: return "команда PowerShell · ./файл — запуск · ?? опис — AI · ↑↓ історія"
-            case .powershell: return "команда PowerShell · ↑↓ історія · ⌘Y пошук в історії"
+            case .auto: return "команда PowerShell · ./файл · ?? опис — AI · ⇧⌘P — палітра команд"
+            case .powershell: return "команда PowerShell · ↑↓ історія · ⌘R — повторити останню"
             case .executable: return "шлях до файлу й аргументи, напр. ./build.sh --release"
             case .ai: return "опишіть словами, що зробити, — AI запропонує команду"
             }
-        }
-    }
-
-    @ToolbarContentBuilder
-    private var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            Picker("Режим", selection: $dispatcher.mode) {
-                ForEach(ExecutionMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .help("Стратегія виконання: Авто — за рядком, або закріплена")
-        }
-        ToolbarItemGroup {
-            Button { session.clear() } label: {
-                Label("Очистити", systemImage: "eraser")
-            }
-            .keyboardShortcut("k")
-            .help("Очистити екран (⌘K)")
-
-            Button { showsHistory = true } label: {
-                Label("Історія", systemImage: "clock.arrow.circlepath")
-            }
-            .keyboardShortcut("y")
-            .help("Історія команд з БД (⌘Y)")
-
-            SettingsLink {
-                Label("Налаштування", systemImage: "gearshape")
-            }
-            .help("Налаштування (⌘,)")
         }
     }
 
@@ -204,18 +415,16 @@ struct TerminalPaneView: View {
         return .powershell
     }
 
+    /// Enter: рядок загортається в `RunInputCommand` і передається ініціатору.
     private func submit() {
-        let command = input
+        let command = pane.input
         let forced = forcedKind(for: command)
-        guard !command.trimmingCharacters(in: .whitespaces).isEmpty,
-              dispatcher.canRun(command, forcing: forced) else {
+        let source: CommandSource = forced != nil && command == dispatcher.suggestion?.command ? .ai : .typed
+        guard center.submit(command, in: pane, source: source, forcing: forced) else {
             NSSound.beep()
             return
         }
-        let source: CommandSource = forced != nil && command == dispatcher.suggestion?.command ? .ai : .typed
-        input = ""
         historyIndex = nil
-        Task { await dispatcher.run(command, source: source, forcing: forced) }
     }
 
     /// ↑ — старіша команда, ↓ — новіша; після найновішої — порожній рядок.
@@ -234,20 +443,6 @@ struct TerminalPaneView: View {
         }
         historyIndex = current - 1
         return historyItems[current - 1]
-    }
-
-    /// Розмір вікна в символах (колонки × рядки), фон і прозорість — з профілю в БД.
-    private func applyProfile(to window: NSWindow) {
-        let palette = theme.palette
-        let profile = theme.profile
-        let charWidth = ("M" as NSString).size(withAttributes: [.font: palette.font]).width
-        let lineHeight = NSLayoutManager().defaultLineHeight(for: palette.font)
-        let width = CGFloat(profile.columns) * charWidth + 2 * OutputView.inset + 16
-        let height = CGFloat(profile.rows) * lineHeight + 2 * OutputView.inset + 46
-        window.setContentSize(NSSize(width: width.rounded(.up), height: height.rounded(.up)))
-        window.appearance = NSAppearance(named: palette.isDark ? .darkAqua : .aqua)
-        window.isOpaque = profile.opacity >= 0.999
-        window.backgroundColor = window.isOpaque ? palette.background : .clear
     }
 }
 

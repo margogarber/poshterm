@@ -26,4 +26,13 @@ final class AppEnvironment: ObservableObject {
         assistant = OllamaClient()
         databaseWarning = warning
     }
+
+    /// Нова панель терміналу (вкладка або половина split): власна сесія pwsh і контекст стратегій.
+    /// - Parameter directory: папка, у якій стартує pwsh; `nil` — домашня.
+    func makePane(in directory: String?) -> TerminalPane {
+        let session = TerminalSession(
+            history: history,
+            directory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path)
+        return TerminalPane(dispatcher: CommandDispatcher(session: session, assistant: assistant))
+    }
 }

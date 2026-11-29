@@ -8,10 +8,14 @@ struct PromptField: NSViewRepresentable {
     var font: NSFont
     var textColor: NSColor
     var placeholder: String
+    /// Активна панель розділеного вікна: її поле отримує фокус клавіатури.
+    var isActive: Bool = true
     var onSubmit: () -> Void
     /// `true` — старіша команда (↑), `false` — новіша (↓). Повертає текст для поля або nil.
     var onHistory: (_ older: Bool) -> String?
     var onEscape: () -> Void
+    /// Поле отримало фокус (клік) — панель стає активною.
+    var onFocus: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -26,6 +30,8 @@ struct PromptField: NSViewRepresentable {
         field.cell?.wraps = false
         field.isAutomaticTextCompletionEnabled = false
         field.delegate = context.coordinator
+        field.autofocus = isActive
+        context.coordinator.wasActive = isActive
         return field
     }
 
@@ -45,11 +51,18 @@ struct PromptField: NSViewRepresentable {
             string: placeholder,
             attributes: [.font: font, .foregroundColor: textColor.withAlphaComponent(0.4)])
         (field.currentEditor() as? NSTextView)?.insertionPointColor = textColor
+        field.onFocus = onFocus
+        // Панель щойно стала активною (⌘], нова вкладка, повернута панель) — переводимо фокус сюди.
+        if isActive, !context.coordinator.wasActive {
+            field.perform(#selector(PromptTextField.requestFocus), with: nil, afterDelay: 0)
+        }
+        context.coordinator.wasActive = isActive
     }
 
     @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: PromptField
+        var wasActive = false
 
         init(_ parent: PromptField) {
             self.parent = parent
@@ -94,9 +107,32 @@ struct PromptField: NSViewRepresentable {
 
 /// Поле само отримує фокус, щойно вікно відкрилось — можна одразу друкувати.
 final class PromptTextField: NSTextField {
+    /// Брати фокус при появі у вікні (лише поле активної панелі).
+    var autofocus = true
+    var onFocus: (() -> Void)?
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window != nil { perform(#selector(takeFocus), with: nil, afterDelay: 0) }
+        if window != nil, autofocus { perform(#selector(takeFocus), with: nil, afterDelay: 0) }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted {
+            // Не змінюємо стан SwiftUI посеред оновлення вигляду.
+            perform(#selector(notifyFocus), with: nil, afterDelay: 0)
+        }
+        return accepted
+    }
+
+    @objc private func notifyFocus() {
+        onFocus?()
+    }
+
+    /// Фокус у це поле, якщо воно ще не редагується.
+    @objc func requestFocus() {
+        guard currentEditor() == nil else { return }
+        window?.makeFirstResponder(self)
     }
 
     @objc private func takeFocus() {
