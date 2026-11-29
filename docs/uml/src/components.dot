@@ -1,0 +1,75 @@
+// Діаграма компонентів PoshTerm (ЛР3). dot -Tpng src/components.dot -o lab3-components.png
+digraph Components {
+  graph [fontname="DejaVu Sans", rankdir=TB, nodesep=0.45, ranksep=0.75, dpi=180, pad=0.25, compound=true, newrank=true, forcelabels=true];
+  node  [fontname="DejaVu Sans", fontsize=11, shape=component, style=filled, fillcolor="#FFFDF2", color="#2F3B4A", penwidth=1.3];
+  edge  [fontname="DejaVu Sans", fontsize=9, color="#333333", style=dashed, arrowhead=vee];
+
+  subgraph cluster_app {
+    label=<<B>PoshTerm.app</B>  «executable»>; labeljust=l; fontsize=13; style="rounded"; color="#2F3B4A"; penwidth=1.6;
+
+    subgraph cluster_ui {
+      label="«layer» UI (SwiftUI)"; labeljust=l; fontsize=11; style="rounded,filled"; fillcolor="#F3F7FC"; color="#5B6B7F";
+      app      [label="PoshTermApp\n+ AppEnvironment"];
+      terminal [label="TerminalWindowView\n(форма 1)"];
+      settings [label="SettingsView\n(форма 2)"];
+      output   [label="OutputView\n+ PromptField"];
+      historyv [label="HistoryView"];
+    }
+
+    subgraph cluster_core {
+      label="«layer» Core"; labeljust=l; fontsize=11; style="rounded,filled"; fillcolor="#F3F7FC"; color="#5B6B7F";
+      session  [label="Sessions\nTerminalSession"];
+      themes   [label="Themes\nThemeStore, SyntaxPalette"];
+      syntax   [label="Syntax\nSyntaxHighlighter"];
+    }
+
+    subgraph cluster_services {
+      label="«layer» Services"; labeljust=l; fontsize=11; style="rounded,filled"; fillcolor="#F3F7FC"; color="#5B6B7F";
+      pwshproc [label="PwshProcess"];
+      ollama   [label="OllamaClient\n(план)", style="filled,dashed"];
+    }
+
+    subgraph cluster_data {
+      label="«layer» Data"; labeljust=l; fontsize=11; style="rounded,filled"; fillcolor="#F3F7FC"; color="#5B6B7F";
+      repos    [label="Repositories\nSQLite*Repository"];
+      models   [label="Models\nProfile, TokenColor,\nHistoryEntry, HelpCard"];
+      appdb    [label="AppDatabase\n(міграції)"];
+      ihist    [shape=circle, label="", width=0.18, fixedsize=true, fillcolor="white"];
+      iprof    [shape=circle, label="", width=0.18, fixedsize=true, fillcolor="white"];
+    }
+  }
+
+  grdb  [label="GRDB 7\n«library» (SPM)", fillcolor="#EEF4FB"];
+  sqlite [label="poshterm.sqlite\n«file»", shape=cylinder, fillcolor="#EEF4FB"];
+  pwsh  [label="pwsh\n«external process»", fillcolor="#EEF4FB"];
+  ollsrv [label="ollama :11434\n«external service»", fillcolor="#EEF4FB", style="filled,dashed"];
+
+  // UI → Core
+  app -> terminal [label="створює"];
+  app -> settings;
+  terminal -> output;
+  terminal -> historyv [label="⌘Y"];
+  terminal -> session [label="run, stop,\nrecentCommands"];
+  terminal -> themes [label="palette,\nprofile"];
+  settings -> themes [label="save(profile, colors)"];
+  output -> syntax [label="highlight"];
+  settings -> syntax;
+
+  // Core → Services / Data (через інтерфейси Repository)
+  session -> pwshproc [label="send, interrupt,\nonLine"];
+  session -> ihist [label="«use»", arrowhead=vee];
+  historyv -> ihist [label="search", constraint=false];
+  themes -> iprof [label="«use»"];
+  ihist -> repos [style=solid, arrowhead=none, label=" «interface»\n HistoryRepository"];
+  iprof -> repos [style=solid, arrowhead=none, label="«interface» \nProfileRepository "];
+  repos -> models;
+  repos -> appdb;
+  appdb -> grdb;
+  grdb -> sqlite [label="SQL"];
+  pwshproc -> pwsh [label="stdin/stdout/stderr"];
+  ollama -> ollsrv [label="HTTP/JSON", style=dotted];
+
+  {rank=same; session; themes; syntax;}
+  {rank=same; ihist; iprof; pwshproc; ollama;}
+  {rank=same; grdb; pwsh; ollsrv;}
+}

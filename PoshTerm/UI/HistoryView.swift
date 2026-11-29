@@ -1,0 +1,103 @@
+import SwiftUI
+
+/// Історія команд з БД (⌘Y): пошук за підрядком, код виходу, папка, час і тривалість.
+/// Подвійний клік або «Вставити» — команда повертається в рядок вводу.
+struct HistoryView: View {
+    let repository: any HistoryRepository
+    var onInsert: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var entries: [HistoryEntry] = []
+    @State private var selection: Int64?
+    @State private var errorText: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Історія команд").font(.title3.bold())
+            TextField("Пошук у командах…", text: $query)
+                .textFieldStyle(.roundedBorder)
+
+            List(selection: $selection) {
+                ForEach(entries, id: \.id) { entry in
+                    row(entry).tag(entry.id ?? -1)
+                }
+            }
+            .contextMenu(forSelectionType: Int64.self, menu: { _ in }, primaryAction: { ids in
+                if let id = ids.first { insert(id) }
+            })
+            .overlay {
+                if entries.isEmpty {
+                    Text(query.isEmpty ? "Історія порожня" : "Нічого не знайдено")
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            HStack {
+                if let errorText {
+                    Text(errorText).foregroundStyle(.red)
+                } else {
+                    Text("Записів: \(entries.count)").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Закрити") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Вставити в рядок вводу") {
+                    if let selection { insert(selection) }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(selection == nil)
+            }
+        }
+        .padding()
+        .frame(width: 680, height: 460)
+        .onAppear(perform: reload)
+        .onChange(of: query) { _, _ in reload() }
+    }
+
+    private func row(_ entry: HistoryEntry) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon(for: entry))
+                .foregroundStyle(entry.exitCode == nil ? Color.secondary : (entry.succeeded ? Color.green : Color.red))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.command)
+                    .font(.system(.body, design: .monospaced))
+                    .lineLimit(1)
+                Text(details(for: entry))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func icon(for entry: HistoryEntry) -> String {
+        guard let code = entry.exitCode else { return "clock" }
+        return code == 0 ? "checkmark.circle.fill" : "xmark.circle.fill"
+    }
+
+    private func details(for entry: HistoryEntry) -> String {
+        var parts = [TerminalSession.abbreviate(entry.workingDirectory),
+                     entry.startedAt.formatted(date: .abbreviated, time: .standard)]
+        if let code = entry.exitCode { parts.append("код \(code)") }
+        if let duration = entry.durationMs { parts.append(OutputRenderer.formatDuration(duration)) }
+        if entry.source != .typed { parts.append(entry.source == .ai ? "AI" : "з історії") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Вибірка з БД: SELECT … WHERE command LIKE '%запит%' ORDER BY started_at DESC.
+    private func reload() {
+        do {
+            entries = try repository.search(text: query, limit: 300)
+            errorText = nil
+        } catch {
+            errorText = "Помилка БД: \(error.localizedDescription)"
+        }
+    }
+
+    private func insert(_ id: Int64) {
+        guard let entry = entries.first(where: { $0.id == id }) else { return }
+        onInsert(entry.command)
+        dismiss()
+    }
+}
