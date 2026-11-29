@@ -13,3 +13,6 @@ interpreter, client-server).
 - виконання команд PowerShell і запуск виконуваних файлів;
 - кілька терміналів: вкладки та розділення вікна (split);
 - локальний AI-помічник (Ollama) і панель довідки до команд.
+
+## Репозиторій
+https://github.com/margogarber/poshterm
