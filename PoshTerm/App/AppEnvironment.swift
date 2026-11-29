@@ -2,11 +2,13 @@ import Foundation
 import Combine
 
 /// Збирає залежності застосунку в одному місці (composition root):
-/// БД → репозиторії → сховище теми. Вікна отримують лише протоколи репозиторіїв.
+/// БД → репозиторії → сховище теми, AI-помічник. Вікна отримують лише протоколи.
 @MainActor
 final class AppEnvironment: ObservableObject {
     let history: any HistoryRepository
     let theme: ThemeStore
+    /// AI-помічник для стратегії `AIAssistStrategy` (локальна модель Ollama).
+    let assistant: any CommandAssistant
     let databaseWarning: String?
 
     init() {
@@ -21,6 +23,7 @@ final class AppEnvironment: ObservableObject {
         }
         history = SQLiteHistoryRepository(database)
         theme = ThemeStore(repository: SQLiteProfileRepository(database))
+        assistant = OllamaClient()
         databaseWarning = warning
     }
 }

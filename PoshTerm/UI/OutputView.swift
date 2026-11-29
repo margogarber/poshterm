@@ -40,7 +40,7 @@ struct OutputView: NSViewRepresentable {
 }
 
 /// Перетворює блоки виводу на кольоровий текст:
-/// «PS ~/папка> команда» → вивід → «✓ 0 · 12 мс · 14:02:31».
+/// «PS ~/папка> команда» → вивід → «✓ 0 · 12 мс · 14:02:31 · PowerShell» (стратегія виконання).
 enum OutputRenderer {
     static func render(_ blocks: [OutputBlock], palette: SyntaxPalette) -> NSAttributedString {
         let result = NSMutableAttributedString()
@@ -76,13 +76,13 @@ enum OutputRenderer {
     private static func footer(for block: OutputBlock, palette: SyntaxPalette) -> NSAttributedString {
         let small = palette.smallFont
         guard let code = block.exitCode else {
-            return NSAttributedString(string: "⋯ виконується\n", attributes: [.font: small, .foregroundColor: palette.dimmed])
+            return NSAttributedString(string: "⋯ виконується · \(block.kind.title)\n", attributes: [.font: small, .foregroundColor: palette.dimmed])
         }
         let footer = NSMutableAttributedString(
             string: code == 0 ? "✓ 0" : "✗ код \(code)",
             attributes: [.font: small, .foregroundColor: code == 0 ? palette.success : palette.error])
         let time = block.startedAt.formatted(date: .omitted, time: .standard)
-        footer.append(NSAttributedString(string: " · \(formatDuration(block.durationMs ?? 0)) · \(time)\n",
+        footer.append(NSAttributedString(string: " · \(formatDuration(block.durationMs ?? 0)) · \(time) · \(block.kind.title)\n",
                                          attributes: [.font: small, .foregroundColor: palette.dimmed]))
         return footer
     }

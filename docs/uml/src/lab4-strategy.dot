@@ -1,0 +1,33 @@
+digraph G { graph [fontname="DejaVu Sans", rankdir=TB, nodesep=0.4, ranksep=0.7, dpi=200, pad=0.2];
+node [shape=plain, fontname="DejaVu Sans", fontsize=11]; edge [fontname="DejaVu Sans", fontsize=9, color="#333333"];
+ctx [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Context»</FONT><BR/><B>CommandDispatcher</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ mode: ExecutionMode<BR/>+ suggestion: CommandSuggestion?<BR/>- strategy: ExecutionStrategy<BR/>- powershell, executable, assistant</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ strategy(for input): ExecutionStrategy<BR/>+ setStrategy(_ s: ExecutionStrategy)<BR/>+ run(_ input, source, forcing) async<BR/>+ stop()</TD></TR></TABLE>>];
+st [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«protocol»</FONT><BR/><B>ExecutionStrategy</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ kind: ExecutionKind</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ canHandle(_ input, in dir): Bool<BR/>+ prepare(_ input): String<BR/>+ execute(_ request, output) async: ExecutionResult<BR/>+ cancel()</TD></TR></TABLE>>];
+ps [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>PowerShellStrategy</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- host: PowerShellHost (weak)</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ canHandle(...): true<BR/>+ execute(...): runInPwsh(...)<BR/>+ cancel(): interruptPwsh()</TD></TR></TABLE>>];
+ex [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>ExecutableStrategy</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- running: PwshProcess?<BR/>+ interpreters: [String: [String]]</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ canHandle(...): шлях до файлу<BR/>+ execute(...): окремий Process<BR/>+ plan(for, in): LaunchPlan<BR/>+ split(_ input): [String]</TD></TR></TABLE>>];
+ai [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>AIAssistStrategy</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- assistant: CommandAssistant<BR/>+ prefix = "??"</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ canHandle(...): починається з ??<BR/>+ execute(...): пропозиція команди<BR/>+ cancel(): скасувати запит</TD></TR></TABLE>>];
+host [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«protocol»</FONT><BR/><B>PowerShellHost</B></TD></TR><TR><TD HEIGHT="8"></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ runInPwsh(_ command) async: Int<BR/>+ interruptPwsh()</TD></TR></TABLE>>];
+out [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«protocol»</FONT><BR/><B>ExecutionOutput</B></TD></TR><TR><TD HEIGHT="8"></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ write(_ line, isError)</TD></TR></TABLE>>];
+sess [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>TerminalSession</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ blocks: [OutputBlock]<BR/>+ workingDirectory: String<BR/>- process: PwshProcess?</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ beginBlock(...)<BR/>+ endBlock(exitCode)<BR/>+ runInPwsh(...), write(...)</TD></TR></TABLE>>];
+ca [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«protocol»</FONT><BR/><B>CommandAssistant</B></TD></TR><TR><TD HEIGHT="8"></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ suggest(_ request) async throws: CommandSuggestion</TD></TR></TABLE>>];
+ol [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>OllamaClient</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ baseURL = localhost:11434<BR/>+ model = qwen2.5-coder:7b</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ suggest(...): POST /api/chat</TD></TR></TABLE>>];
+proc [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFFDF2" CELLPADDING="4"><B>PwshProcess</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ executableURL, arguments</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ start(in), send(_), interrupt()</TD></TR></TABLE>>];
+ui [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Client»</FONT><BR/><B>TerminalPaneView</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">Picker «Авто · PowerShell · Файл · AI»</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">submit() → dispatcher.run(...)</TD></TR></TABLE>>];
+ui -> ctx [arrowhead=vee, label=" використовує"];
+ctx -> st [dir=both, arrowtail=odiamond, arrowhead=vee, label=" strategy"];
+st -> ps [dir=back, arrowtail=onormal, style=dashed];
+st -> ex [dir=back, arrowtail=onormal, style=dashed];
+st -> ai [dir=back, arrowtail=onormal, style=dashed];
+ps -> host [arrowhead=vee, style=dashed];
+ai -> ca [arrowhead=vee, style=dashed];
+ca -> ol [dir=back, arrowtail=onormal, style=dashed];
+ex -> proc [arrowhead=vee, style=dashed];
+host -> sess [dir=back, arrowtail=onormal, style=dashed];
+out -> sess [dir=back, arrowtail=onormal, style=dashed];
+st -> out [arrowhead=vee, style=dashed, constraint=false, label=" пише вивід"];
+ctx -> sess [arrowhead=vee, label=" session", constraint=false];
+sess -> proc [arrowhead=vee, style=dashed];
+{rank=same; ui; ctx;}
+{rank=same; ps; ex; ai;}
+{rank=same; host; out; ca;}
+{rank=same; sess; ol; proc;}
+}

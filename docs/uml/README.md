@@ -10,6 +10,8 @@
 | 3 | Компоненти | `lab3-components.png` (`src/components.dot`) |
 | 3 | Послідовність «Виконати команду» | `lab3-seq-run.png` (`src/sequences.py`) |
 | 3 | Послідовність «Змінити кольори» | `lab3-seq-colors.png` (`src/sequences.py`) |
+| 4 | Класи патерну Strategy | `lab4-strategy.png` (`src/lab4-strategy.dot`) |
 
 Перегенерувати діаграму класів: `dot -Tpng src/domain.dot -o lab2-domain.png` (Graphviz: `brew install graphviz`).
 Діаграми лаби 3: `python3 src/deployment.py && python3 src/sequences.py && dot -Tpng src/components.dot -o lab3-components.png`.
+Діаграма лаби 4: `dot -Tpng src/lab4-strategy.dot -o lab4-strategy.png`.

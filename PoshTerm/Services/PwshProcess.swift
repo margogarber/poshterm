@@ -7,6 +7,8 @@ enum OutputStreamKind: Sendable {
 }
 
 /// Дочірній процес PowerShell 7 (pwsh), з яким застосунок спілкується через три канали (Pipe).
+/// Той самий клас запускає й довільні виконувані файли (`ExecutableStrategy`, лаба 4) —
+/// для цього передаються інший шлях і аргументи.
 ///
 /// Один процес живе стільки ж, скільки вікно терміналу, тому `cd` і змінні зберігаються
 /// між командами. Байти з каналів збираються в повні рядки, тому символ UTF-8 ніколи
@@ -26,9 +28,15 @@ final class PwshProcess: @unchecked Sendable {
             .map { URL(fileURLWithPath: $0) }
     }
 
+    /// Аргументи постійної сесії: команди читаються зі stdin.
+    static let sessionArguments = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"]
+
     let executableURL: URL
+    let arguments: [String]
     /// Повний рядок виводу (без символу нового рядка).
     var onLine: (@Sendable (String, OutputStreamKind) -> Void)?
+    /// Канал виводу закрито (EOF), усі його рядки вже передано в `onLine`.
+    var onClose: (@Sendable (OutputStreamKind) -> Void)?
     /// Процес завершився (код виходу).
     var onExit: (@Sendable (Int32) -> Void)?
 
@@ -39,8 +47,9 @@ final class PwshProcess: @unchecked Sendable {
     private let lock = NSLock()
     private var buffers: [OutputStreamKind: Data] = [:]
 
-    init(executableURL: URL) {
+    init(executableURL: URL, arguments: [String] = PwshProcess.sessionArguments) {
         self.executableURL = executableURL
+        self.arguments = arguments
     }
 
     deinit {
@@ -49,10 +58,10 @@ final class PwshProcess: @unchecked Sendable {
 
     var isRunning: Bool { process.isRunning }
 
-    /// Запускає `pwsh -NoLogo -NoProfile -NonInteractive -Command -`: команди читаються зі stdin.
+    /// Запускає процес; для сесії це `pwsh -NoLogo -NoProfile -NonInteractive -Command -` (команди зі stdin).
     func start(in directory: URL) throws {
         process.executableURL = executableURL
-        process.arguments = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"]
+        process.arguments = arguments
 
         var environment = ProcessInfo.processInfo.environment
         environment["TERM"] = "dumb"        // без ANSI-послідовностей курсора
@@ -85,6 +94,11 @@ final class PwshProcess: @unchecked Sendable {
         try? input.fileHandleForWriting.write(contentsOf: Data(text.utf8))
     }
 
+    /// Закриває stdin: програма, що читає ввід, отримає кінець файлу замість очікування.
+    func closeInput() {
+        try? input.fileHandleForWriting.close()
+    }
+
     /// ⌃C — сигнал SIGINT.
     func interrupt() {
         if process.isRunning { process.interrupt() }
@@ -100,6 +114,7 @@ final class PwshProcess: @unchecked Sendable {
         if data.isEmpty {                       // EOF: процес закрив канал
             handle.readabilityHandler = nil
             flush(stream)
+            onClose?(stream)
             return
         }
         var lines: [String] = []
