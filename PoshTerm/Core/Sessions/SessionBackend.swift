@@ -14,18 +14,21 @@ import Foundation
 // У Swift роль інтерфейсу Implementor з посібника виконує протокол (protocol).
 
 /// Різновид бекенду — для меню перемикання і фабрики в `AppEnvironment`.
+/// `zsh` (ЛР8) — звичайна оболонка macOS; додана в кінець, щоб гарячі клавіші ЛР7 (⌃⌥1…⌃⌥3) не змінилися.
 enum BackendKind: String, CaseIterable, Identifiable, Sendable {
     case local
     case sandbox
     case demo
+    case zsh
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .local: return "Локальний pwsh"
-        case .sandbox: return "Пісочниця"
-        case .demo: return "Демо без pwsh"
+        case .local: return L("Локальний pwsh")
+        case .sandbox: return L("Пісочниця")
+        case .demo: return L("Демо без pwsh")
+        case .zsh: return L("zsh (Термінал macOS)")
         }
     }
 
@@ -34,15 +37,20 @@ enum BackendKind: String, CaseIterable, Identifiable, Sendable {
         case .local: return "desktopcomputer"
         case .sandbox: return "shippingbox"
         case .demo: return "theatermasks"
+        case .zsh: return "apple.terminal"
         }
     }
+
+    /// Мова команд цього бекенду (лексер ЛР8 і вигляд промпту).
+    var dialect: ShellDialect { self == .zsh ? .zsh : .powershell }
 
     /// Пояснення для підказки в меню.
     var summary: String {
         switch self {
-        case .local: return "PowerShell 7 на цьому Mac, у ваших папках"
-        case .sandbox: return "pwsh у тимчасовій папці з навчальними файлами; папка видаляється після закриття"
-        case .demo: return "імітація кількох команд без PowerShell — для демонстрації і тестів"
+        case .local: return L("PowerShell 7 на цьому Mac, у ваших папках")
+        case .sandbox: return L("pwsh у тимчасовій папці з навчальними файлами; папка видаляється після закриття")
+        case .demo: return L("імітація кількох команд без PowerShell — для демонстрації і тестів")
+        case .zsh: return L("звичайна оболонка macOS /bin/zsh, як у Terminal.app")
         }
     }
 }
@@ -84,6 +92,8 @@ struct BackendError: Error, Equatable, LocalizedError {
 @MainActor
 protocol SessionBackend: AnyObject {
     var kind: BackendKind { get }
+    /// Мова команд (ЛР8): PowerShell або zsh — від неї залежать підсвічування і промпт.
+    var dialect: ShellDialect { get }
     /// Короткий опис для службового рядка «PoshTerm · …» і заголовка панелі.
     var detail: String { get }
     /// Що показувати як «~» у промпті (у пісочниці — її папка).
@@ -101,4 +111,9 @@ protocol SessionBackend: AnyObject {
     func interrupt()
     /// Остаточна зупинка (закриття панелі або заміна бекенду).
     func stop()
+}
+
+extension SessionBackend {
+    /// Демо й тестові бекенди говорять мовою PowerShell.
+    var dialect: ShellDialect { kind.dialect }
 }

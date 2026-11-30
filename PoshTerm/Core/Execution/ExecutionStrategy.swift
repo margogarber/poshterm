@@ -9,24 +9,29 @@ import Foundation
 // У Swift роль інтерфейсу з посібника виконує протокол (protocol).
 
 /// Яким алгоритмом виконується рядок.
+/// `directive` (ЛР8) — не стратегія диспетчера: вбудовані команди `:theme`, `:split` розбирає
+/// і виконує інтерпретатор міні-мови (`RunDirectiveCommand`). Вид потрібен для блоку виводу і значка.
 enum ExecutionKind: String, CaseIterable, Sendable {
     case powershell
     case executable
     case ai
+    case directive
 
     var title: String {
         switch self {
         case .powershell: return "PowerShell"
-        case .executable: return "Виконуваний файл"
-        case .ai: return "AI-помічник"
+        case .executable: return L("Виконуваний файл")
+        case .ai: return L("AI-помічник")
+        case .directive: return L("Вбудована команда")
         }
     }
 
     var shortTitle: String {
         switch self {
         case .powershell: return "PowerShell"
-        case .executable: return "Файл"
+        case .executable: return L("Файл")
         case .ai: return "AI"
+        case .directive: return ":cmd"
         }
     }
 
@@ -36,6 +41,7 @@ enum ExecutionKind: String, CaseIterable, Sendable {
         case .powershell: return "terminal"
         case .executable: return "play.rectangle"
         case .ai: return "sparkles"
+        case .directive: return "chevron.left.forwardslash.chevron.right"
         }
     }
 }
@@ -52,9 +58,9 @@ enum ExecutionMode: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .auto: return "Авто"
-        case .powershell: return "PowerShell"
-        case .executable: return "Файл"
+        case .auto: return L("Авто")
+        case .powershell: return L("Оболонка")
+        case .executable: return L("Файл")
         case .ai: return "AI"
         }
     }

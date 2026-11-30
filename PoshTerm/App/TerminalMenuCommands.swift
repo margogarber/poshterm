@@ -6,11 +6,11 @@ struct TerminalMenuCommands: Commands {
     @FocusedObject private var center: CommandCenter?
 
     var body: some Commands {
-        CommandMenu("Термінал") {
+        CommandMenu(L("Термінал")) {
             if let center {
                 let commands = center.commands
                 ForEach(CommandCategory.allCases, id: \.self) { category in
-                    Section(category.rawValue) {
+                    Section(category.title) {
                         ForEach(commands.filter { $0.category == category }.map { MenuItem($0) }) { item in
                             // Команда створюється заново в момент натискання: меню могло бути
                             // побудоване ще до зміни активної панелі.
@@ -25,7 +25,7 @@ struct TerminalMenuCommands: Commands {
                     }
                 }
             } else {
-                Text("Відкрийте вікно терміналу (⌘N)")
+                Text(L("Відкрийте вікно терміналу (⌘N)"))
             }
         }
         // ⇧⌘P у стандартному меню — «Параметри сторінки»; друку в терміналі немає.

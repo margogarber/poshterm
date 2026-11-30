@@ -20,6 +20,11 @@ struct OutputBlock: Identifiable, Equatable, Sendable {
     var isSystem = false
     /// Якою стратегією виконано (лаба 4).
     var kind: ExecutionKind = .powershell
+    /// Мова оболонки (ЛР8): за нею обирається лексер для підсвічування і вигляд промпту.
+    var dialect: ShellDialect = .powershell
+
+    /// Чим виконано — для підсумкового рядка блоку: «PowerShell», «zsh», «AI-помічник»…
+    var engineTitle: String { kind == .powershell ? dialect.title : kind.title }
 
     var isRunning: Bool { !isSystem && exitCode == nil }
 
@@ -104,7 +109,9 @@ class TerminalSession: ObservableObject {
     // MARK: - Стан
 
     var displayDirectory: String { Self.abbreviate(workingDirectory, home: backend.homeDirectory) }
-    var prompt: String { "PS \(displayDirectory)>" }
+    /// Мова команд поточного бекенду (ЛР8).
+    var dialect: ShellDialect { backend.dialect }
+    var prompt: String { dialect.prompt(displayDirectory) }
     var isBusy: Bool { state == .running || state == .starting }
     /// Зараз виконується блок (будь-якою стратегією).
     var isExecuting: Bool { activeBlockId != nil }
@@ -166,7 +173,7 @@ class TerminalSession: ObservableObject {
         backendKind = newBackend.kind
         attach(newBackend)
         restartsInRow = 0
-        blocks.append(.system("Бекенд сесії: \(newBackend.kind.title) — \(newBackend.kind.summary)"))
+        blocks.append(.system(L("Бекенд сесії: %@ — %@", newBackend.kind.title, newBackend.kind.summary)))
         start()
         return true
     }
@@ -193,12 +200,13 @@ class TerminalSession: ObservableObject {
         }
         refreshState()
         guard restartsInRow < 3 else {
-            failure = "pwsh завершується одразу після запуску"
+            failure = L("%@ завершується одразу після запуску", dialect.title)
             refreshState()
-            blocks.append(.system("pwsh завершується одразу після запуску. Перевірте: pwsh -v", isError: true))
+            blocks.append(.system(L("%@ завершується одразу після запуску. Перевірте: %@", dialect.title, backend.detail),
+                                  isError: true))
             return
         }
-        blocks.append(.system("Сесію PowerShell перезапущено"))
+        blocks.append(.system(L("Сесію %@ перезапущено", dialect.title)))
         start()
     }
 
@@ -210,6 +218,7 @@ class TerminalSession: ObservableObject {
         let historyId = recordInHistory ? recordStart(command, source: source) : nil
         var block = OutputBlock(command: command, directory: displayDirectory)
         block.kind = kind
+        block.dialect = dialect
         blocks.append(block)
         activeBlockId = block.id
         activeHistoryId = historyId
@@ -252,6 +261,14 @@ class TerminalSession: ObservableObject {
         blocks = saved.filter { !present.contains($0.id) } + blocks
     }
 
+    /// Вбудована команда ЛР8 (`:theme dark`): готовий блок з її виводом і кодом,
+    /// у історії — як звичайна команда.
+    func appendDirectiveBlock(_ command: String, lines: [OutputLine], exitCode: Int) {
+        beginBlock(command, kind: .directive, source: .typed, recordInHistory: true)
+        for line in lines { appendLine(line) }
+        endBlock(exitCode: exitCode)
+    }
+
     /// Службове повідомлення окремим блоком (для уточнених абстракцій).
     func notice(_ text: String, isError: Bool = false) {
         blocks.append(.system(text, isError: isError))
@@ -261,7 +278,7 @@ class TerminalSession: ObservableObject {
 
     func runInPwsh(_ command: String) async -> Int {
         guard isPwshReady else {
-            appendLine(OutputLine(text: failure ?? "Сесія ще запускається, спробуйте за мить", isError: true))
+            appendLine(OutputLine(text: failure ?? L("Сесія ще запускається, спробуйте за мить"), isError: true))
             return 127
         }
         backendBusy = true

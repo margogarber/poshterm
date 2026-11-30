@@ -16,8 +16,8 @@ struct HistoryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Історія команд").font(.title3.bold())
-            TextField("Пошук у командах…", text: $query)
+            Text(L("Історія команд")).font(.title3.bold())
+            TextField(L("Пошук у командах…"), text: $query)
                 .textFieldStyle(.roundedBorder)
 
             List(selection: $selection) {
@@ -30,7 +30,7 @@ struct HistoryView: View {
             })
             .overlay {
                 if entries.isEmpty {
-                    Text(query.isEmpty ? "Історія порожня" : "Нічого не знайдено")
+                    Text(query.isEmpty ? L("Історія порожня") : L("Нічого не знайдено"))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -39,13 +39,13 @@ struct HistoryView: View {
                 if let errorText {
                     Text(errorText).foregroundStyle(.red)
                 } else {
-                    Text("Записів: \(entries.count)").foregroundStyle(.secondary)
+                    Text(L("Записів: %ld", entries.count)).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Закрити") { dismiss() }
+                Button(L("Закрити")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 if let onRun {
-                    Button("Виконати") {
+                    Button(L("Виконати")) {
                         if let selection, let entry = entries.first(where: { $0.id == selection }) {
                             dismiss()
                             onRun(entry.command)
@@ -53,7 +53,7 @@ struct HistoryView: View {
                     }
                     .disabled(selection == nil)
                 }
-                Button("Вставити в рядок вводу") {
+                Button(L("Вставити в рядок вводу")) {
                     if let selection { insert(selection) }
                 }
                 .keyboardShortcut(.defaultAction)
@@ -90,9 +90,9 @@ struct HistoryView: View {
     private func details(for entry: HistoryEntry) -> String {
         var parts = [TerminalSession.abbreviate(entry.workingDirectory),
                      entry.startedAt.formatted(date: .abbreviated, time: .standard)]
-        if let code = entry.exitCode { parts.append("код \(code)") }
+        if let code = entry.exitCode { parts.append(L("код %ld", code)) }
         if let duration = entry.durationMs { parts.append(OutputRenderer.formatDuration(duration)) }
-        if entry.source != .typed { parts.append(entry.source == .ai ? "AI" : "з історії") }
+        if entry.source != .typed { parts.append(entry.source == .ai ? "AI" : L("з історії")) }
         return parts.joined(separator: " · ")
     }
 
@@ -102,7 +102,7 @@ struct HistoryView: View {
             entries = try repository.search(text: query, limit: 300)
             errorText = nil
         } catch {
-            errorText = "Помилка БД: \(error.localizedDescription)"
+            errorText = L("Помилка БД: %@", error.localizedDescription)
         }
     }
 

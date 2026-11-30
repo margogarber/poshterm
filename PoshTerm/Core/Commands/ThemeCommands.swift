@@ -20,7 +20,7 @@ final class ApplyThemeCommand: TerminalCommand {
     }
 
     var id: String { "appearance.theme.\(kind.rawValue)" }
-    var title: String { "Тема: \(kind.title)" }
+    var title: String { L("Тема: %@", kind.title) }
 
     /// ⌃⌘1 … ⌃⌘3 — у порядку тем у налаштуваннях.
     var shortcut: CommandShortcut? {

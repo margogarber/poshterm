@@ -7,7 +7,7 @@ import Foundation
 @MainActor
 final class NewTabCommand: TerminalCommand {
     let id = "layout.newTab"
-    let title = "Нова вкладка"
+    var title: String { L("Нова вкладка") }
     let symbol = "plus.square.on.square"
     let category = CommandCategory.layout
     let shortcut: CommandShortcut? = CommandShortcut(key: "t")
@@ -36,7 +36,7 @@ final class NewTabCommand: TerminalCommand {
 @MainActor
 final class SplitPaneCommand: TerminalCommand {
     let id = "layout.split"
-    let title = "Розділити вікно"
+    var title: String { L("Розділити вікно") }
     let symbol = "rectangle.split.2x1"
     let category = CommandCategory.layout
     let shortcut: CommandShortcut? = CommandShortcut(key: "d")
@@ -70,7 +70,7 @@ final class SplitPaneCommand: TerminalCommand {
 @MainActor
 final class ClosePaneCommand: TerminalCommand {
     let id = "layout.closePane"
-    let title = "Закрити панель"
+    var title: String { L("Закрити панель") }
     let symbol = "xmark.square"
     let category = CommandCategory.layout
     let shortcut: CommandShortcut? = CommandShortcut(key: "w", modifiers: [.command, .shift])
@@ -110,7 +110,7 @@ final class ClosePaneCommand: TerminalCommand {
 @MainActor
 final class FocusNextPaneCommand: TerminalCommand {
     let id = "layout.focusNext"
-    let title = "Інша панель"
+    var title: String { L("Інша панель") }
     let symbol = "arrow.left.arrow.right.square"
     let category = CommandCategory.layout
     let shortcut: CommandShortcut? = CommandShortcut(key: "]")
@@ -141,7 +141,7 @@ final class SelectTabCommand: TerminalCommand {
     }
 
     var id: String { offset > 0 ? "layout.nextTab" : "layout.previousTab" }
-    var title: String { offset > 0 ? "Наступна вкладка" : "Попередня вкладка" }
+    var title: String { offset > 0 ? L("Наступна вкладка") : L("Попередня вкладка") }
     var symbol: String { offset > 0 ? "chevron.right.square" : "chevron.left.square" }
     var shortcut: CommandShortcut? { CommandShortcut(key: offset > 0 ? "]" : "[", modifiers: [.command, .shift]) }
     var isEnabled: Bool { workspace.tabs.count > 1 }
@@ -155,7 +155,7 @@ final class SelectTabCommand: TerminalCommand {
 @MainActor
 final class CloseTabCommand: TerminalCommand {
     let id = "layout.closeTab"
-    let title = "Закрити вкладку"
+    var title: String { L("Закрити вкладку") }
     let symbol = "xmark"
     let category = CommandCategory.layout
 
@@ -184,5 +184,43 @@ final class CloseTabCommand: TerminalCommand {
     func discard() {
         closed?.tab.panes.forEach { $0.shutdown() }
         closed = nil
+    }
+}
+
+/// Нова вкладка з конкретною оболонкою (ЛР8): «Нова вкладка zsh» — звичайний термінал macOS
+/// поруч із PowerShell (⌃⌘T). Скасування закриває її.
+@MainActor
+final class NewShellTabCommand: TerminalCommand {
+    let category = CommandCategory.layout
+    let kind: BackendKind
+
+    private let workspace: WorkspaceModel
+    private var opened: WorkspaceTab?
+
+    init(_ kind: BackendKind, workspace: WorkspaceModel) {
+        self.kind = kind
+        self.workspace = workspace
+    }
+
+    var id: String { "layout.newTab.\(kind.rawValue)" }
+    var title: String { L("Нова вкладка: %@", kind.title) }
+    var symbol: String { kind.symbol }
+
+    /// Гаряча клавіша — лише для zsh: решту оболонок відкривають з меню чи :tab.
+    var shortcut: CommandShortcut? {
+        kind == .zsh ? CommandShortcut(key: "t", modifiers: [.command, .control]) : nil
+    }
+
+    var isEnabled: Bool { workspace.canOpenTab(backend: kind) }
+    var isUndoable: Bool { opened != nil }
+
+    func execute() {
+        opened = workspace.openTab(backend: kind)
+    }
+
+    func undo() {
+        guard let opened, workspace.removeTab(id: opened.id) != nil else { return }
+        opened.panes.forEach { $0.shutdown() }
+        self.opened = nil
     }
 }

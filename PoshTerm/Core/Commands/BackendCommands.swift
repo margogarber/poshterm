@@ -18,7 +18,7 @@ final class SwitchBackendCommand: TerminalCommand {
     }
 
     var id: String { "backend.\(kind.rawValue)" }
-    var title: String { "Бекенд: \(kind.title)" }
+    var title: String { L("Бекенд: %@", kind.title) }
     var symbol: String { kind.symbol }
 
     var shortcut: CommandShortcut? {
@@ -48,7 +48,7 @@ final class SwitchBackendCommand: TerminalCommand {
 @MainActor
 final class NewPrivateTabCommand: TerminalCommand {
     let id = "layout.newPrivateTab"
-    let title = "Нова приватна вкладка"
+    var title: String { L("Нова приватна вкладка") }
     let symbol = "eye.slash"
     let category = CommandCategory.layout
     let shortcut: CommandShortcut? = CommandShortcut(key: "n", modifiers: [.command, .shift])

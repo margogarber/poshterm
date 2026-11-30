@@ -9,6 +9,8 @@ final class AppEnvironment: ObservableObject {
     let theme: ThemeStore
     /// AI-помічник для стратегії `AIAssistStrategy` (локальна модель Ollama).
     let assistant: any CommandAssistant
+    /// Картки довідки (ЛР2) — для вбудованої команди `:help` (ЛР8).
+    let helpCards: any HelpCardRepository
     let databaseWarning: String?
 
     init() {
@@ -17,26 +19,34 @@ final class AppEnvironment: ObservableObject {
         do {
             database = try AppDatabase.openDefault()
         } catch {
-            warning = "Файл БД недоступний (\(error.localizedDescription)). Дані зберігаються лише до закриття програми."
+            warning = L("Файл БД недоступний (%@). Дані зберігаються лише до закриття програми.", error.localizedDescription)
             // БД у пам'яті створюється без файлу і не може не відкритися.
             database = try! AppDatabase.inMemory()
         }
         history = SQLiteHistoryRepository(database)
         theme = ThemeStore(repository: SQLiteProfileRepository(database))
         assistant = OllamaClient()
+        helpCards = SQLiteHelpCardRepository(database)
         databaseWarning = warning
     }
 
-    /// Бекенд для нових панелей: локальний pwsh, а якщо його немає — демо (ЛР7),
-    /// щоб термінал відкривався і на Mac без PowerShell.
-    let defaultBackend: BackendKind = PwshProcess.locate() == nil ? .demo : .local
+    /// Оболонка нових вкладок — вибір у налаштуваннях («Загальні»).
+    static let defaultShellKey = "defaultShell"
 
-    /// Фабрика реалізацій мосту (ЛР7).
+    /// Бекенд для нових панелей: обрана оболонка; PowerShell без pwsh — демо (ЛР7),
+    /// щоб термінал відкривався і на Mac без PowerShell.
+    var defaultBackend: BackendKind {
+        if UserDefaults.standard.string(forKey: Self.defaultShellKey) == ShellDialect.zsh.rawValue { return .zsh }
+        return PwshProcess.locate() == nil ? .demo : .local
+    }
+
+    /// Фабрика реалізацій мосту (ЛР7; zsh — ЛР8).
     func makeBackend(_ kind: BackendKind) -> any SessionBackend {
         switch kind {
         case .local: return LocalPwshBackend()
         case .sandbox: return SandboxPwshBackend()
         case .demo: return DemoBackend(startupDelay: .milliseconds(300))
+        case .zsh: return LocalZshBackend()
         }
     }
 

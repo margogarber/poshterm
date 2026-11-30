@@ -10,7 +10,7 @@ final class InteractiveSession: TerminalSession {
             try history.save(&entry)
             return entry.id
         } catch {
-            notice("Не вдалося зберегти команду в історію: \(error.localizedDescription)", isError: true)
+            notice(L("Не вдалося зберегти команду в історію: %@", error.localizedDescription), isError: true)
             return nil
         }
     }
@@ -19,7 +19,7 @@ final class InteractiveSession: TerminalSession {
         do {
             try history.finish(id: id, exitCode: exitCode, durationMs: durationMs)
         } catch {
-            write("Не вдалося оновити історію: \(error.localizedDescription)", isError: true)
+            write(L("Не вдалося оновити історію: %@", error.localizedDescription), isError: true)
         }
     }
 
@@ -39,7 +39,7 @@ final class PrivateSession: TerminalSession {
     override var isPrivate: Bool { true }
 
     override var greeting: String? {
-        "Приватна сесія: команди не записуються в історію і зникнуть після закриття вкладки."
+        L("Приватна сесія: команди не записуються в історію і зникнуть після закриття вкладки.")
     }
 
     override func recordStart(_ command: String, source: CommandSource) -> Int64? {

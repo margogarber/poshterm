@@ -41,6 +41,9 @@ enum CommandCategory: String, CaseIterable {
     case backend = "Бекенд сесії"
     case history = "Історія і журнал"
     case appearance = "Оформлення"
+
+    /// Назва поточною мовою (ЛР8); українська назва — ключ перекладу.
+    var title: String { L(rawValue) }
 }
 
 /// Спільний інтерфейс усіх команд терміналу (Command з посібника).

@@ -8,14 +8,14 @@ enum TokenKind: String, Codable, CaseIterable, Sendable {
     /// Назва для вкладки «Кольори» у налаштуваннях.
     var title: String {
         switch self {
-        case .cmdlet:    return "Командлет"
-        case .parameter: return "Параметр"
-        case .string:    return "Рядок"
-        case .variable:  return "Змінна"
-        case .number:    return "Число"
-        case .comment:   return "Коментар"
-        case .operator:  return "Оператор"
-        case .keyword:   return "Ключове слово"
+        case .cmdlet:    return L("Командлет")
+        case .parameter: return L("Параметр")
+        case .string:    return L("Рядок")
+        case .variable:  return L("Змінна")
+        case .number:    return L("Число")
+        case .comment:   return L("Коментар")
+        case .operator:  return L("Оператор")
+        case .keyword:   return L("Ключове слово")
         }
     }
 }

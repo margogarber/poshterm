@@ -9,11 +9,11 @@ enum AssistantError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notRunning(let url):
-            return "Ollama не відповідає на \(url). Запустіть: brew services start ollama"
+            return L("Ollama не відповідає на %@. Запустіть: brew services start ollama", url)
         case .modelMissing(let model):
-            return "Модель \(model) не завантажено. Виконайте: ollama pull \(model)"
+            return L("Модель %@ не завантажено. Виконайте: ollama pull %@", model, model)
         case .badResponse(let details):
-            return "Не вдалося розібрати відповідь моделі: \(details)"
+            return L("Не вдалося розібрати відповідь моделі: %@", details)
         }
     }
 }

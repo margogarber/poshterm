@@ -25,7 +25,7 @@ final class RunInputCommand: TerminalCommand {
         self.forcedKind = kind
     }
 
-    var title: String { "Виконати: \(text)" }
+    var title: String { L("Виконати: %@", text) }
 
     var isEnabled: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -44,7 +44,7 @@ final class RunInputCommand: TerminalCommand {
 @MainActor
 final class ClearScreenCommand: TerminalCommand {
     let id = "session.clear"
-    let title = "Очистити екран"
+    var title: String { L("Очистити екран") }
     let symbol = "eraser"
     let category = CommandCategory.session
     let shortcut: CommandShortcut? = CommandShortcut(key: "k")
@@ -75,7 +75,7 @@ final class ClearScreenCommand: TerminalCommand {
 @MainActor
 final class InterruptCommand: TerminalCommand {
     let id = "session.interrupt"
-    let title = "Зупинити команду"
+    var title: String { L("Зупинити команду") }
     let symbol = "stop.fill"
     let category = CommandCategory.session
     let shortcut: CommandShortcut? = CommandShortcut(key: "c", modifiers: .control)
@@ -107,7 +107,7 @@ final class SetExecutionModeCommand: TerminalCommand {
     }
 
     var id: String { "mode.\(mode.rawValue)" }
-    var title: String { "Режим: \(mode.title)" }
+    var title: String { L("Режим: %@", mode.title) }
     var isEnabled: Bool { dispatcher.mode != mode }
     var isUndoable: Bool { previous != nil }
 

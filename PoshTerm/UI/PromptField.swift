@@ -19,6 +19,8 @@ struct PromptField: NSViewRepresentable {
     var onEscape: () -> Void
     /// Поле отримало фокус (клік) — панель стає активною.
     var onFocus: () -> Void = {}
+    /// ЛР8: кольори синтаксису для тексту в полі (інтерпретатор PowerShell / zsh).
+    var colorize: (String) -> [(range: NSRange, color: NSColor)] = { _ in [] }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -55,6 +57,7 @@ struct PromptField: NSViewRepresentable {
             attributes: [.font: font, .foregroundColor: textColor.withAlphaComponent(0.4)])
         if let editor = field.currentEditor() as? NSTextView {
             context.coordinator.style(editor)
+            context.coordinator.highlight(editor)
         }
         field.onFocus = onFocus
         // Панель щойно стала активною (⌘], нова вкладка, повернута панель) — переводимо фокус сюди.
@@ -76,10 +79,28 @@ struct PromptField: NSViewRepresentable {
         func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
             parent.text = field.stringValue
+            if let editor = field.currentEditor() as? NSTextView { highlight(editor) }
         }
 
         func controlTextDidBeginEditing(_ notification: Notification) {
-            if let editor = notification.userInfo?["NSFieldEditor"] as? NSTextView { style(editor) }
+            if let editor = notification.userInfo?["NSFieldEditor"] as? NSTextView {
+                style(editor)
+                highlight(editor)
+            }
+        }
+
+        /// Підсвічування тимчасовими атрибутами менеджера розкладки: вони лише малюються
+        /// і не змінюють сам текст поля (ні stringValue, ні стек скасування ⌘Z).
+        func highlight(_ editor: NSTextView) {
+            guard let layoutManager = editor.layoutManager else { return }
+            let text = editor.string
+            let length = (text as NSString).length
+            let whole = NSRange(location: 0, length: length)
+            layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: whole)
+            guard length > 0 else { return }
+            for (range, color) in parent.colorize(text) where NSMaxRange(range) <= length {
+                layoutManager.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: range)
+            }
         }
 
         func style(_ editor: NSTextView) {
@@ -112,6 +133,7 @@ struct PromptField: NSViewRepresentable {
             textView.string = value
             textView.setSelectedRange(NSRange(location: (value as NSString).length, length: 0))
             parent.text = value
+            highlight(textView)
         }
     }
 }

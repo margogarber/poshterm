@@ -14,6 +14,8 @@
 | 5 | Класи патерну Command | `lab5-command.png` (`src/lab5-command.dot`) |
 | 6 | Класи патерну Abstract Factory (теми) | `lab6-abstract-factory.png` (`src/lab6-abstract-factory.dot`) |
 | 7 | Класи патерну Bridge (сесія ↔ бекенд) | `lab7-bridge.png` (`src/lab7-bridge.py` → `src/lab7-bridge.dot`) |
+| 8 | Класи патерну Interpreter (підсвічування) | `lab8-interpreter.png` (`src/lab8-interpreter.py`) |
+| 8 | Класи патерну Interpreter (міні-мова `:команд`) | `lab8-directives.png` (`src/lab8-interpreter.py`) |
 
 Перегенерувати діаграму класів: `dot -Tpng src/domain.dot -o lab2-domain.png` (Graphviz: `brew install graphviz`).
 Діаграми лаби 3: `python3 src/deployment.py && python3 src/sequences.py && dot -Tpng src/components.dot -o lab3-components.png`.
@@ -21,3 +23,4 @@
 Діаграма лаби 5: `dot -Tpng src/lab5-command.dot -o lab5-command.png`.
 Діаграма лаби 6: `dot -Tpng src/lab6-abstract-factory.dot -o lab6-abstract-factory.png`.
 Діаграма лаби 7: `python3 src/lab7-bridge.py`.
+Діаграми лаби 8: `python3 src/lab8-interpreter.py`.
