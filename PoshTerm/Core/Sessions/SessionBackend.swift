@@ -1,0 +1,104 @@
+import Foundation
+
+// Лабораторна робота 7 — патерн «Міст» (Bridge).
+//
+// У терміналу дві незалежні ієрархії:
+//   • абстракція — ЯК користувач працює з сесією: блоки виводу, стан, історія команд
+//     (`TerminalSession` і її уточнення `InteractiveSession`, `PrivateSession`);
+//   • реалізація — ДЕ виконуються команди: локальний pwsh, pwsh у пісочниці, демо без pwsh,
+//     а в ЛР9 — віддалений сервер (`SessionBackend` і його реалізації).
+// Абстракція тримає посилання `backend` («міст») і звертається лише до протоколу `SessionBackend`,
+// тому будь-яку сесію можна поєднати з будь-яким бекендом і навіть замінити бекенд
+// під час роботи, не змінюючи жодного рядка інтерфейсу. Без мосту знадобилося б
+// 2 × 3 = 6 класів (звичайна-локальна, приватна-локальна, звичайна-пісочниця, …).
+// У Swift роль інтерфейсу Implementor з посібника виконує протокол (protocol).
+
+/// Різновид бекенду — для меню перемикання і фабрики в `AppEnvironment`.
+enum BackendKind: String, CaseIterable, Identifiable, Sendable {
+    case local
+    case sandbox
+    case demo
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .local: return "Локальний pwsh"
+        case .sandbox: return "Пісочниця"
+        case .demo: return "Демо без pwsh"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .local: return "desktopcomputer"
+        case .sandbox: return "shippingbox"
+        case .demo: return "theatermasks"
+        }
+    }
+
+    /// Пояснення для підказки в меню.
+    var summary: String {
+        switch self {
+        case .local: return "PowerShell 7 на цьому Mac, у ваших папках"
+        case .sandbox: return "pwsh у тимчасовій папці з навчальними файлами; папка видаляється після закриття"
+        case .demo: return "імітація кількох команд без PowerShell — для демонстрації і тестів"
+        }
+    }
+}
+
+/// Подія від бекенду до сесії. Бекенд нічого не знає про блоки виводу й історію:
+/// він лише повідомляє, що сталося.
+enum BackendEvent: Equatable, Sendable {
+    /// Бекенд запущено і він чекає на команди; `directory` — початкова папка.
+    case ready(directory: String)
+    /// Рядок виводу (stdout або stderr).
+    case output(String, isError: Bool)
+    /// Бекенд несподівано зупинився (процес завершився). `duringStartup` — ще до `ready`.
+    case terminated(status: Int32, duringStartup: Bool)
+}
+
+/// Результат однієї команди.
+struct CommandOutcome: Equatable, Sendable {
+    var exitCode: Int
+    /// Поточна папка після команди (`cd` змінює промпт), `nil` — не змінилась або невідомо.
+    var directory: String?
+}
+
+/// Помилка запуску бекенду з повідомленням українською для блоку виводу.
+struct BackendError: Error, Equatable, LocalizedError {
+    /// Повне повідомлення для блоку виводу.
+    var message: String
+    /// Коротко — для підказки в рядку вводу.
+    var summary: String
+
+    init(message: String, summary: String? = nil) {
+        self.message = message
+        self.summary = summary ?? message
+    }
+
+    var errorDescription: String? { message }
+}
+
+/// Implementor з посібника: спільний інтерфейс усіх місць виконання команд.
+@MainActor
+protocol SessionBackend: AnyObject {
+    var kind: BackendKind { get }
+    /// Короткий опис для службового рядка «PoshTerm · …» і заголовка панелі.
+    var detail: String { get }
+    /// Що показувати як «~» у промпті (у пісочниці — її папка).
+    var homeDirectory: String { get }
+    /// Куди бекенд надсилає події (встановлює сесія).
+    var onEvent: (@MainActor (BackendEvent) -> Void)? { get set }
+    /// Запущено і не виконує команду.
+    var isReady: Bool { get }
+
+    /// Запуск у папці; про готовність бекенд повідомить подією `.ready`. Помилка — `BackendError`.
+    func start(in directory: String) throws
+    /// Виконати команду і дочекатися її завершення; вивід приходить подіями `.output`.
+    func run(_ command: String) async -> CommandOutcome
+    /// ⌃C.
+    func interrupt()
+    /// Остаточна зупинка (закриття панелі або заміна бекенду).
+    func stop()
+}

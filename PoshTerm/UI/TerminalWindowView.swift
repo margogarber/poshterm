@@ -10,7 +10,9 @@ struct TerminalWindowView: View {
     init(environment: AppEnvironment) {
         self.environment = environment
         _center = StateObject(wrappedValue: CommandCenter(
-            workspace: WorkspaceModel(makePane: { directory in environment.makePane(in: directory) }),
+            workspace: WorkspaceModel(
+                makePane: { directory in environment.makePane(in: directory) },
+                makePrivatePane: { directory in environment.makePane(in: directory, isPrivate: true) }),
             theme: environment.theme))
     }
 
@@ -212,9 +214,16 @@ struct TabChip: View {
         return path == "~" || path == "/" ? path : (path as NSString).lastPathComponent
     }
 
+    /// Значок вкладки: приватна, не локальний бекенд (ЛР7), split або звичайна.
+    private var symbol: String {
+        if session.isPrivate { return "eye.slash" }
+        if session.backendKind != .local { return session.backendKind.symbol }
+        return isSplit ? "rectangle.split.2x1" : "terminal"
+    }
+
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: isSplit ? "rectangle.split.2x1" : "terminal")
+            Image(systemName: symbol)
                 .font(.system(size: 10))
             Text(folder)
                 .lineLimit(1)
@@ -239,7 +248,7 @@ struct TabChip: View {
             .stroke(Color(nsColor: palette.dimmed).opacity(isSelected ? 0.5 : 0), lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
-        .help("\(session.displayDirectory) · ⇧⌘[ ⇧⌘] — перемикання")
+        .help("\(session.displayDirectory) · \(session.backendKind.title)\(session.isPrivate ? " · приватна" : "") · ⇧⌘[ ⇧⌘] — перемикання")
     }
 }
 
@@ -336,6 +345,7 @@ struct TerminalPaneView: View {
 
     private func promptBar(_ palette: SyntaxPalette) -> some View {
         HStack(spacing: 8) {
+            BackendMenu(center: center, pane: pane, session: session, palette: palette)
             StrategyBadge(kind: dispatcher.activeKind ?? pendingKind, palette: palette)
             Text(shortPrompt)
                 .font(Font(palette.boldFont as CTFont))
@@ -396,7 +406,7 @@ struct TerminalPaneView: View {
 
     private var placeholder: String {
         switch session.state {
-        case .starting: return "запуск PowerShell…"
+        case .starting: return session.backendKind == .demo ? "запуск демо-сесії…" : "запуск PowerShell…"
         case .running: return "виконується… (⌃C — зупинити)"
         case .failed(let message): return "\(message) · ./файл і ?? AI працюють"
         case .idle:
@@ -446,6 +456,42 @@ struct TerminalPaneView: View {
         }
         historyIndex = current - 1
         return historyItems[current - 1]
+    }
+}
+
+/// Меню бекенду сесії (ЛР7, патерн «Міст»): та сама панель, інша реалізація.
+/// Вибір іде через `SwitchBackendCommand`, тож його видно в журналі і можна скасувати ⌥⌘Z.
+struct BackendMenu: View {
+    let center: CommandCenter
+    let pane: TerminalPane
+    @ObservedObject var session: TerminalSession
+    let palette: SyntaxPalette
+
+    var body: some View {
+        Menu {
+            Section("Де виконуються команди") {
+                ForEach(BackendKind.allCases) { kind in
+                    Button {
+                        center.perform(SwitchBackendCommand(kind, pane: pane))
+                    } label: {
+                        Label(kind == session.backendKind ? "\(kind.title) ✓" : kind.title, systemImage: kind.symbol)
+                    }
+                    .disabled(kind == session.backendKind || session.isExecuting)
+                    .help(kind.summary)
+                }
+            }
+            if session.isPrivate {
+                Text("Приватна сесія — без історії")
+            }
+        } label: {
+            Image(systemName: session.isPrivate ? "eye.slash" : session.backendKind.symbol)
+                .font(Font(palette.smallFont as CTFont))
+                .foregroundStyle(Color(nsColor: session.backendKind == .local ? palette.dimmed : palette.foreground))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Бекенд: \(session.backendKind.title) — \(session.backendDetail)")
     }
 }
 

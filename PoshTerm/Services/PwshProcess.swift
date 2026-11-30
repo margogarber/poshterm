@@ -33,6 +33,8 @@ final class PwshProcess: @unchecked Sendable {
 
     let executableURL: URL
     let arguments: [String]
+    /// Додаткові змінні оточення (бекенд-пісочниця ЛР7 підміняє HOME).
+    var environmentOverrides: [String: String] = [:]
     /// Повний рядок виводу (без символу нового рядка).
     var onLine: (@Sendable (String, OutputStreamKind) -> Void)?
     /// Канал виводу закрито (EOF), усі його рядки вже передано в `onLine`.
@@ -69,6 +71,7 @@ final class PwshProcess: @unchecked Sendable {
         // Застосунки з Finder отримують короткий PATH — додаємо Homebrew, щоб працювали git, brew тощо.
         let path = environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
         environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + path
+        environment.merge(environmentOverrides) { $1 }
         process.environment = environment
         process.currentDirectoryURL = directory
 

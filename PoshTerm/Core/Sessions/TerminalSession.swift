@@ -38,55 +38,79 @@ enum SessionState: Equatable, Sendable {
     case failed(String)
 }
 
-/// Сесія терміналу для одного вікна: тримає блоки виводу, постійний процес pwsh
-/// і записує кожну команду в історію через `HistoryRepository`.
+/// Абстракція патерну «Міст» (ЛР7): сесія терміналу так, як її бачить користувач, —
+/// блоки виводу, стан, поточна папка, промпт, історія команд.
+///
+/// Де саме виконуються команди, сесія не знає: вона тримає посилання на реалізацію
+/// `backend: SessionBackend` («міст») і отримує від неї лише події `BackendEvent`.
+/// До ЛР7 тут був увесь код роботи з процесом pwsh; тепер він у `LocalPwshBackend`.
+///
+/// Як поводитися з історією, вирішують уточнені абстракції (Refined Abstraction):
+/// `InteractiveSession` пише кожну команду в БД, `PrivateSession` — нічого не зберігає.
+/// Базовий клас у Swift не можна оголосити абстрактним, тож його «абстрактні» методи
+/// (`recordStart`, `recordFinish`, `recentCommands`) мають порожні реалізації.
 ///
 /// Для патерну «Стратегія» (лаба 4) сесія надає два вузькі інтерфейси:
 /// `ExecutionOutput` (куди писати вивід будь-якої стратегії) і `PowerShellHost`
-/// (виконати рядок у pwsh). Яку стратегію обрати, вирішує `CommandDispatcher`.
-///
-/// Кінець виводу команди визначається унікальним маркером: після команди в pwsh
-/// надсилається рядок, що друкує маркер, `$?`, `$LASTEXITCODE` і поточну папку.
+/// (виконати рядок у бекенді).
 @MainActor
-final class TerminalSession: ObservableObject {
+class TerminalSession: ObservableObject {
     @Published private(set) var blocks: [OutputBlock] = []
     @Published private(set) var state: SessionState = .starting
     @Published private(set) var workingDirectory: String
+    /// Різновид поточного бекенду — для меню й заголовка панелі.
+    @Published private(set) var backendKind: BackendKind
 
     let history: any HistoryRepository
+    /// Міст до реалізації.
+    private(set) var backend: any SessionBackend
 
-    private let pwshURL: URL?
-    private var process: PwshProcess?
-    private var generation = 0
-    private var pendingMarker: String?
-    private var pwshContinuation: CheckedContinuation<Int, Never>?
     private var activeBlockId: UUID?
     private var activeHistoryId: Int64?
     private var isStartup = false
     private var failure: String?
-    private var interruptRequested = false
+    /// Бекенд зараз виконує команду PowerShell-стратегії.
+    private var backendBusy = false
     private var restartsInRow = 0
 
-    static let markerPrefix = "__POSHTERM_DONE_"
     static let maxLinesPerBlock = 5_000
     static let clearCommands: Set<String> = ["clear", "cls", "clear-host"]
 
     init(history: any HistoryRepository,
          directory: String = FileManager.default.homeDirectoryForCurrentUser.path,
-         pwshURL: URL? = PwshProcess.locate()) {
+         backend: any SessionBackend) {
         self.history = history
         self.workingDirectory = directory
-        self.pwshURL = pwshURL
+        self.backend = backend
+        self.backendKind = backend.kind
+        attach(backend)
         start()
+        if let greeting { blocks.append(.system(greeting)) }
     }
 
-    var displayDirectory: String { Self.abbreviate(workingDirectory) }
+    // MARK: - Те, що визначають уточнені абстракції
+
+    /// Записати початок команди. Повертає ідентифікатор запису для `recordFinish`.
+    func recordStart(_ command: String, source: CommandSource) -> Int64? { nil }
+    /// Записати результат команди.
+    func recordFinish(id: Int64, exitCode: Int, durationMs: Int) {}
+    /// Команди для стрілок ↑↓, новіші першими.
+    func recentCommands(limit: Int = 200) -> [String] { [] }
+    /// Службовий рядок, який сесія показує після запуску.
+    var greeting: String? { nil }
+    /// Приватна сесія (значок у вкладці).
+    var isPrivate: Bool { false }
+
+    // MARK: - Стан
+
+    var displayDirectory: String { Self.abbreviate(workingDirectory, home: backend.homeDirectory) }
     var prompt: String { "PS \(displayDirectory)>" }
     var isBusy: Bool { state == .running || state == .starting }
     /// Зараз виконується блок (будь-якою стратегією).
     var isExecuting: Bool { activeBlockId != nil }
-    /// pwsh запущено і він чекає на команду.
-    var isPwshReady: Bool { process != nil && !isStartup && pwshContinuation == nil }
+    /// Бекенд запущено і він чекає на команду.
+    var isPwshReady: Bool { backend.isReady && !isStartup }
+    var backendDetail: String { backend.detail }
 
     /// Стан виводиться з прапорців, щоб жодна стратегія не залишила його неузгодженим.
     private func refreshState() {
@@ -101,87 +125,89 @@ final class TerminalSession: ObservableObject {
         }
     }
 
-    // MARK: - Життєвий цикл процесу
+    // MARK: - Життєвий цикл бекенду
 
-    func start() {
-        guard let pwshURL else {
-            failure = "PowerShell 7 (pwsh) не знайдено"
-            refreshState()
-            blocks.append(.system("PowerShell 7 не знайдено. Встановіть: brew install --cask powershell",
-                                  isError: true))
-            return
-        }
-
-        generation += 1
-        let current = generation
-        let process = PwshProcess(executableURL: pwshURL)
-
-        // Колбеки приходять з фонових черг; на головну чергу переходимо зі збереженням порядку рядків.
-        let lineHandler: @MainActor @Sendable (String, OutputStreamKind) -> Void = { [weak self] line, stream in
-            guard let self, self.generation == current else { return }
-            self.receive(line, from: stream)
-        }
-        let exitHandler: @MainActor @Sendable (Int32) -> Void = { [weak self] status in
-            guard let self, self.generation == current else { return }
-            self.processExited(status)
-        }
-        process.onLine = { line, stream in
-            DispatchQueue.main.async { MainActor.assumeIsolated { lineHandler(line, stream) } }
-        }
-        process.onExit = { status in
-            DispatchQueue.main.async { MainActor.assumeIsolated { exitHandler(status) } }
-        }
-
-        do {
-            try process.start(in: URL(fileURLWithPath: workingDirectory, isDirectory: true))
-        } catch {
-            failure = "Не вдалося запустити pwsh: \(error.localizedDescription)"
-            refreshState()
-            blocks.append(.system("Не вдалося запустити \(pwshURL.path): \(error.localizedDescription)",
-                                  isError: true))
-            return
-        }
-
-        self.process = process
-        isStartup = true
-        refreshState()
-        let marker = Self.newMarker()
-        pendingMarker = marker
-        blocks.append(.system("PoshTerm · \(pwshURL.path)"))
-        process.send("""
-            if ($PSStyle) { $PSStyle.OutputRendering = 'PlainText' }
-            $ProgressPreference = 'SilentlyContinue'
-            "PowerShell $($PSVersionTable.PSVersion) · $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription)"
-            \(Self.markerCommand(marker))
-
-            """)
+    private func attach(_ backend: any SessionBackend) {
+        backend.onEvent = { [weak self] event in self?.handle(event) }
     }
 
-    /// Закриття вікна: процес завершується, перезапуску немає.
+    func start() {
+        do {
+            try backend.start(in: workingDirectory)
+        } catch {
+            let message = (error as? BackendError)?.message ?? error.localizedDescription
+            failure = (error as? BackendError)?.summary ?? message
+            isStartup = false
+            refreshState()
+            blocks.append(.system(message, isError: true))
+            return
+        }
+        isStartup = true
+        failure = nil
+        refreshState()
+        blocks.append(.system("PoshTerm · \(backend.detail)"))
+    }
+
+    /// Закриття панелі: бекенд зупиняється, перезапуску немає.
     func shutdown() {
-        generation += 1
-        process?.terminate()
-        process = nil
-        pendingMarker = nil
-        resumePwsh(130)
+        backend.onEvent = nil
+        backend.stop()
+        isStartup = false
+    }
+
+    /// Головна можливість мосту: замінити реалізацію під час роботи.
+    /// Блоки виводу, історія і вигляд панелі лишаються ті самі.
+    @discardableResult
+    func switchBackend(to newBackend: any SessionBackend) -> Bool {
+        guard !isExecuting, newBackend !== backend else { return false }
+        backend.onEvent = nil
+        backend.stop()
+        backend = newBackend
+        backendKind = newBackend.kind
+        attach(newBackend)
+        restartsInRow = 0
+        blocks.append(.system("Бекенд сесії: \(newBackend.kind.title) — \(newBackend.kind.summary)"))
+        start()
+        return true
+    }
+
+    private func handle(_ event: BackendEvent) {
+        switch event {
+        case .ready(let directory):
+            if !directory.isEmpty { workingDirectory = directory }
+            isStartup = false
+            failure = nil
+            restartsInRow = 0
+            refreshState()
+        case .output(let text, let isError):
+            receive(OutputLine(text: text, isError: isError))
+        case .terminated(_, let duringStartup):
+            backendTerminated(duringStartup: duringStartup)
+        }
+    }
+
+    private func backendTerminated(duringStartup: Bool) {
+        if duringStartup || isStartup {
+            isStartup = false
+            restartsInRow += 1
+        }
+        refreshState()
+        guard restartsInRow < 3 else {
+            failure = "pwsh завершується одразу після запуску"
+            refreshState()
+            blocks.append(.system("pwsh завершується одразу після запуску. Перевірте: pwsh -v", isError: true))
+            return
+        }
+        blocks.append(.system("Сесію PowerShell перезапущено"))
+        start()
     }
 
     // MARK: - Блоки виводу (спільні для всіх стратегій)
 
-    /// Відкриває блок для рядка і записує його в історію (INSERT) — ще до виконання,
+    /// Відкриває блок для рядка і записує його в історію — ще до виконання,
     /// щоб команда не загубилась при збої.
     func beginBlock(_ command: String, kind: ExecutionKind, source: CommandSource, recordInHistory: Bool) {
-        var historyId: Int64?
-        if recordInHistory {
-            var entry = HistoryEntry(command: command, workingDirectory: workingDirectory, source: source)
-            do {
-                try history.save(&entry)
-                historyId = entry.id
-            } catch {
-                blocks.append(.system("Не вдалося зберегти команду в історію: \(error.localizedDescription)",
-                                      isError: true))
-            }
-        }
+        let historyId = recordInHistory ? recordStart(command, source: source) : nil
         var block = OutputBlock(command: command, directory: displayDirectory)
         block.kind = kind
         blocks.append(block)
@@ -190,7 +216,7 @@ final class TerminalSession: ObservableObject {
         refreshState()
     }
 
-    /// Результат — у блок на екрані і в БД (UPDATE history_entry).
+    /// Результат — у блок на екрані і в історію.
     func endBlock(exitCode: Int) {
         defer {
             activeBlockId = nil
@@ -203,20 +229,15 @@ final class TerminalSession: ObservableObject {
         blocks[index].durationMs = duration
         blocks[index].lines = Self.trimBlankEdges(blocks[index].lines)
         if let historyId = activeHistoryId {
-            do {
-                try history.finish(id: historyId, exitCode: exitCode, durationMs: duration)
-            } catch {
-                blocks[index].lines.append(OutputLine(text: "Не вдалося оновити історію: \(error.localizedDescription)",
-                                                      isError: true))
-            }
+            recordFinish(id: historyId, exitCode: exitCode, durationMs: duration)
         }
     }
 
-    /// `clear`, `cls`, `Clear-Host`: екран очищується без звернення до pwsh.
+    /// `clear`, `cls`, `Clear-Host`: екран очищується без звернення до бекенду.
     func clearScreen(recording command: String) {
-        var entry = HistoryEntry(command: command, workingDirectory: workingDirectory)
-        try? history.save(&entry)
-        if let id = entry.id { try? history.finish(id: id, exitCode: 0, durationMs: 0) }
+        if let id = recordStart(command, source: .typed) {
+            recordFinish(id: id, exitCode: 0, durationMs: 0)
+        }
         blocks.removeAll()
     }
 
@@ -231,39 +252,28 @@ final class TerminalSession: ObservableObject {
         blocks = saved.filter { !present.contains($0.id) } + blocks
     }
 
-    // MARK: - PowerShellHost: виконання в pwsh
+    /// Службове повідомлення окремим блоком (для уточнених абстракцій).
+    func notice(_ text: String, isError: Bool = false) {
+        blocks.append(.system(text, isError: isError))
+    }
+
+    // MARK: - PowerShellHost: виконання в бекенді
 
     func runInPwsh(_ command: String) async -> Int {
-        guard let process, !isStartup, pwshContinuation == nil else {
-            appendLine(OutputLine(text: failure ?? "PowerShell ще запускається, спробуйте за мить", isError: true))
+        guard isPwshReady else {
+            appendLine(OutputLine(text: failure ?? "Сесія ще запускається, спробуйте за мить", isError: true))
             return 127
         }
-        let marker = Self.newMarker()
-        pendingMarker = marker
-        interruptRequested = false
-        return await withCheckedContinuation { continuation in
-            pwshContinuation = continuation
-            process.send("$global:LASTEXITCODE = 0; \(command)\n\(Self.markerCommand(marker))\n")
-        }
+        backendBusy = true
+        let outcome = await backend.run(command)
+        backendBusy = false
+        if let directory = outcome.directory, !directory.isEmpty { workingDirectory = directory }
+        return outcome.exitCode
     }
 
-    /// ⌃C: SIGINT; якщо за 2 с pwsh не відповів — процес завершується і перезапускається.
     func interruptPwsh() {
-        guard pwshContinuation != nil, let process else { return }
-        interruptRequested = true
-        process.interrupt()
-        let marker = pendingMarker
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard let self, self.pwshContinuation != nil, self.pendingMarker == marker else { return }
-            self.process?.terminate()
-        }
-    }
-
-    private func resumePwsh(_ exitCode: Int) {
-        let continuation = pwshContinuation
-        pwshContinuation = nil
-        continuation?.resume(returning: exitCode)
+        guard backendBusy else { return }
+        backend.interrupt()
     }
 
     // MARK: - ExecutionOutput
@@ -272,27 +282,11 @@ final class TerminalSession: ObservableObject {
         appendLine(OutputLine(text: line, isError: isError))
     }
 
-    /// Команди для стрілок ↑↓: з БД, новіші першими, без підряд однакових.
-    func recentCommands(limit: Int = 200) -> [String] {
-        let entries = (try? history.recent(limit: limit)) ?? []
-        var result: [String] = []
-        for entry in entries where result.last != entry.command {
-            result.append(entry.command)
-        }
-        return result
-    }
+    // MARK: - Вивід
 
-    // MARK: - Вивід pwsh
-
-    private func receive(_ line: String, from stream: OutputStreamKind) {
-        if stream == .stdout, let marker = pendingMarker, line.hasPrefix(marker) {
-            complete(report: String(line.dropFirst(marker.count)))
-            return
-        }
-        guard !line.hasPrefix(Self.markerPrefix) else { return }   // маркер перерваної команди
-        let output = OutputLine(text: line, isError: stream == .stderr)
-        if pwshContinuation == nil, activeBlockId != nil {
-            // pwsh пише щось поза командою (напр. при запуску), а блок зараз належить іншій стратегії.
+    private func receive(_ output: OutputLine) {
+        if !backendBusy, activeBlockId != nil {
+            // Бекенд пише щось поза командою (напр. при запуску), а блок зараз належить іншій стратегії.
             if blocks.last?.isSystem != true { blocks.append(.system("")) }
             blocks[blocks.count - 1].lines.append(output)
         } else {
@@ -309,69 +303,22 @@ final class TerminalSession: ObservableObject {
         blocks[index].lines.append(line)
     }
 
-    /// Рядок маркера має вигляд «<маркер> True 0 /Users/name/folder».
-    private func complete(report: String) {
-        let parts = report.dropFirst().split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
-        let succeeded = parts.count > 0 ? parts[0] == "True" : true
-        let nativeCode = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
-        if parts.count > 2, !parts[2].isEmpty { workingDirectory = String(parts[2]) }
-        pendingMarker = nil
-        restartsInRow = 0
-
-        if isStartup {
-            isStartup = false
-            failure = nil
-            refreshState()
-            return
-        }
-        var exitCode = nativeCode != 0 ? nativeCode : (succeeded ? 0 : 1)
-        if interruptRequested {
-            appendLine(OutputLine(text: "Команду перервано (⌃C).", isError: true))
-            exitCode = 130
-        }
-        resumePwsh(exitCode)
-    }
-
-    private func processExited(_ status: Int32) {
-        process = nil
-        pendingMarker = nil
-        if isStartup {
-            isStartup = false
-            restartsInRow += 1
-        }
-        if pwshContinuation != nil {
-            appendLine(OutputLine(text: interruptRequested ? "Команду перервано (⌃C)."
-                                                           : "Процес pwsh завершився (код \(status)).",
-                                  isError: true))
-            resumePwsh(interruptRequested ? 130 : Int(status))
-        }
-        refreshState()
-        guard restartsInRow < 3 else {
-            failure = "pwsh завершується одразу після запуску"
-            refreshState()
-            blocks.append(.system("pwsh завершується одразу після запуску. Перевірте: pwsh -v", isError: true))
-            return
-        }
-        blocks.append(.system("Сесію PowerShell перезапущено"))
-        start()
-    }
-
     // MARK: - Допоміжне
 
-    static func newMarker() -> String {
-        "\(markerPrefix)\(UUID().uuidString)__"
-    }
-
-    /// `$?` стоїть першим: будь-який підвираз `$( )` у рядку змінив би його значення.
-    static func markerCommand(_ marker: String) -> String {
-        "\"\(marker) $? $LASTEXITCODE $((Get-Location).Path)\""
-    }
-
-    static func abbreviate(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
+    static func abbreviate(_ path: String,
+                           home: String = FileManager.default.homeDirectoryForCurrentUser.path) -> String {
         if path == home { return "~" }
         if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
         return path
+    }
+
+    /// Без підряд однакових команд (для ↑↓).
+    static func collapsingRepeats<S: Sequence<String>>(_ commands: S) -> [String] {
+        var result: [String] = []
+        for command in commands where result.last != command {
+            result.append(command)
+        }
+        return result
     }
 
     static func trimBlankEdges(_ lines: [OutputLine]) -> [OutputLine] {

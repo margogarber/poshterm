@@ -108,7 +108,7 @@ final class ThemeFactoryTests: XCTestCase {
         let store = ThemeStore(repository: SQLiteProfileRepository(try AppDatabase.inMemory()))
         let history = SQLiteHistoryRepository(try AppDatabase.inMemory())
         let workspace = WorkspaceModel { directory in
-            let session = TerminalSession(history: history, directory: directory ?? NSTemporaryDirectory(), pwshURL: nil)
+            let session = InteractiveSession(history: history, directory: directory ?? NSTemporaryDirectory(), backend: LocalPwshBackend(pwshURL: nil))
             return TerminalPane(dispatcher: CommandDispatcher(session: session, assistant: StubAssistant()))
         }
         let center = CommandCenter(workspace: workspace, theme: store)

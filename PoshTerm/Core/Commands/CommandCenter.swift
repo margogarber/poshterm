@@ -47,6 +47,7 @@ final class CommandCenter: ObservableObject {
             ClearScreenCommand(session: pane.session),
             InterruptCommand(dispatcher: pane.dispatcher),
             NewTabCommand(workspace: workspace),
+            NewPrivateTabCommand(workspace: workspace),
             SplitPaneCommand(workspace: workspace),
             ClosePaneCommand(workspace: workspace),
             FocusNextPaneCommand(workspace: workspace),
@@ -54,6 +55,9 @@ final class CommandCenter: ObservableObject {
             SelectTabCommand(offset: -1, workspace: workspace),
         ]
         list += ExecutionMode.allCases.map { SetExecutionModeCommand($0, dispatcher: pane.dispatcher) }
+        if pane.makeBackend != nil {
+            list += BackendKind.allCases.map { SwitchBackendCommand($0, pane: pane) }
+        }
         list += [
             RerunFromHistoryCommand(pane: pane, invoker: invoker),
             ShowHistoryCommand(pane: pane),
@@ -126,6 +130,10 @@ final class CommandCenter: ObservableObject {
                 .sink { [weak self] _ in self?.objectWillChange.send() }
                 .store(in: &paneSubscriptions)
             pane.dispatcher.$mode
+                .dropFirst()
+                .sink { [weak self] _ in self?.objectWillChange.send() }
+                .store(in: &paneSubscriptions)
+            pane.session.$backendKind
                 .dropFirst()
                 .sink { [weak self] _ in self?.objectWillChange.send() }
                 .store(in: &paneSubscriptions)

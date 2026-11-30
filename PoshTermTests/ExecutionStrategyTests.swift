@@ -37,7 +37,7 @@ final class ExecutionStrategyTests: XCTestCase {
         throws -> (CommandDispatcher, TerminalSession, SQLiteHistoryRepository) {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let history = SQLiteHistoryRepository(try AppDatabase.inMemory())
-        let session = TerminalSession(history: history, directory: folder.path, pwshURL: nil)
+        let session = InteractiveSession(history: history, directory: folder.path, backend: LocalPwshBackend(pwshURL: nil))
         return (CommandDispatcher(session: session, assistant: assistant), session, history)
     }
 

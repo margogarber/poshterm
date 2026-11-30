@@ -8,7 +8,7 @@ final class TerminalSessionTests: XCTestCase {
     func testCommandOutputIsShownAndSavedToHistory() async throws {
         guard let pwsh = PwshProcess.locate() else { throw XCTSkip("pwsh не встановлено") }
         let history = SQLiteHistoryRepository(try AppDatabase.inMemory())
-        let session = TerminalSession(history: history, pwshURL: pwsh)
+        let session = InteractiveSession(history: history, backend: LocalPwshBackend(pwshURL: pwsh))
         let dispatcher = CommandDispatcher(session: session, assistant: StubAssistant())
         defer { session.shutdown() }
         try await waitUntilIdle(session)
@@ -30,7 +30,7 @@ final class TerminalSessionTests: XCTestCase {
     func testWorkingDirectoryIsKeptAndErrorsGetNonZeroExitCode() async throws {
         guard let pwsh = PwshProcess.locate() else { throw XCTSkip("pwsh не встановлено") }
         let history = SQLiteHistoryRepository(try AppDatabase.inMemory())
-        let session = TerminalSession(history: history, pwshURL: pwsh)
+        let session = InteractiveSession(history: history, backend: LocalPwshBackend(pwshURL: pwsh))
         let dispatcher = CommandDispatcher(session: session, assistant: StubAssistant())
         defer { session.shutdown() }
         try await waitUntilIdle(session)

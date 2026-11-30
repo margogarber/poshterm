@@ -38,6 +38,7 @@ enum CommandCategory: String, CaseIterable {
     case session = "Сесія"
     case layout = "Вкладки і панелі"
     case mode = "Режим виконання"
+    case backend = "Бекенд сесії"
     case history = "Історія і журнал"
     case appearance = "Оформлення"
 }

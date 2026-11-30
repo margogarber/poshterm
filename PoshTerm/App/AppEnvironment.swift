@@ -27,12 +27,29 @@ final class AppEnvironment: ObservableObject {
         databaseWarning = warning
     }
 
-    /// Нова панель терміналу (вкладка або половина split): власна сесія pwsh і контекст стратегій.
-    /// - Parameter directory: папка, у якій стартує pwsh; `nil` — домашня.
-    func makePane(in directory: String?) -> TerminalPane {
-        let session = TerminalSession(
-            history: history,
-            directory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path)
-        return TerminalPane(dispatcher: CommandDispatcher(session: session, assistant: assistant))
+    /// Бекенд для нових панелей: локальний pwsh, а якщо його немає — демо (ЛР7),
+    /// щоб термінал відкривався і на Mac без PowerShell.
+    let defaultBackend: BackendKind = PwshProcess.locate() == nil ? .demo : .local
+
+    /// Фабрика реалізацій мосту (ЛР7).
+    func makeBackend(_ kind: BackendKind) -> any SessionBackend {
+        switch kind {
+        case .local: return LocalPwshBackend()
+        case .sandbox: return SandboxPwshBackend()
+        case .demo: return DemoBackend(startupDelay: .milliseconds(300))
+        }
+    }
+
+    /// Нова панель терміналу (вкладка або половина split): власна сесія і контекст стратегій.
+    /// Абстракцію (звичайна чи приватна сесія) і реалізацію (бекенд) обирають незалежно — це і є міст.
+    /// - Parameter directory: папка, у якій стартує сесія; `nil` — домашня.
+    func makePane(in directory: String?, backend kind: BackendKind? = nil, isPrivate: Bool = false) -> TerminalPane {
+        let folder = directory ?? FileManager.default.homeDirectoryForCurrentUser.path
+        let backend = makeBackend(kind ?? defaultBackend)
+        let session: TerminalSession = isPrivate
+            ? PrivateSession(history: history, directory: folder, backend: backend)
+            : InteractiveSession(history: history, directory: folder, backend: backend)
+        return TerminalPane(dispatcher: CommandDispatcher(session: session, assistant: assistant),
+                            makeBackend: { [unowned self] kind in self.makeBackend(kind) })
     }
 }

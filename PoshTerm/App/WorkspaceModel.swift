@@ -12,9 +12,20 @@ final class TerminalPane: ObservableObject, Identifiable {
     @Published private(set) var isClosed = false
 
     var session: TerminalSession { dispatcher.session }
+    /// Як створити реалізацію мосту для перемикання бекенду (ЛР7); `nil` — перемикання немає.
+    let makeBackend: (@MainActor (BackendKind) -> any SessionBackend)?
 
-    init(dispatcher: CommandDispatcher) {
+    init(dispatcher: CommandDispatcher,
+         makeBackend: (@MainActor (BackendKind) -> any SessionBackend)? = nil) {
         self.dispatcher = dispatcher
+        self.makeBackend = makeBackend
+    }
+
+    /// Замінити бекенд сесії цієї панелі (вигляд панелі не змінюється).
+    @discardableResult
+    func switchBackend(to kind: BackendKind) -> Bool {
+        guard let makeBackend, session.backendKind != kind, !session.isExecuting else { return false }
+        return session.switchBackend(to: makeBackend(kind))
     }
 
     /// Остаточне закриття: процес pwsh завершується.
@@ -64,10 +75,14 @@ final class WorkspaceModel: ObservableObject {
 
     /// Як створити нову панель у заданій папці (у тестах — сесії без pwsh).
     private let makePane: @MainActor (_ directory: String?) -> TerminalPane
+    /// Приватна панель (ЛР7, `PrivateSession`); `nil` — приватних вкладок немає.
+    private let makePrivatePane: (@MainActor (_ directory: String?) -> TerminalPane)?
     private var directoryObserver: AnyCancellable?
 
-    init(makePane: @escaping @MainActor (_ directory: String?) -> TerminalPane) {
+    init(makePane: @escaping @MainActor (_ directory: String?) -> TerminalPane,
+         makePrivatePane: (@MainActor (_ directory: String?) -> TerminalPane)? = nil) {
         self.makePane = makePane
+        self.makePrivatePane = makePrivatePane
         let tab = WorkspaceTab(pane: makePane(nil))
         tabs = [tab]
         selectedTabID = tab.id
@@ -91,6 +106,18 @@ final class WorkspaceModel: ObservableObject {
     @discardableResult
     func openTab() -> WorkspaceTab {
         let tab = WorkspaceTab(pane: makePane(activePane.session.workingDirectory))
+        tabs.insert(tab, at: selectedIndex + 1)
+        select(tabID: tab.id)
+        return tab
+    }
+
+    var canOpenPrivateTab: Bool { makePrivatePane != nil }
+
+    /// Приватна вкладка (ЛР7): та сама панель, але сесія не пише історію.
+    @discardableResult
+    func openPrivateTab() -> WorkspaceTab? {
+        guard let makePrivatePane else { return nil }
+        let tab = WorkspaceTab(pane: makePrivatePane(activePane.session.workingDirectory))
         tabs.insert(tab, at: selectedIndex + 1)
         select(tabID: tab.id)
         return tab
@@ -130,7 +157,9 @@ final class WorkspaceModel: ObservableObject {
     @discardableResult
     func split() -> TerminalPane? {
         guard canSplit else { return nil }
-        let pane = makePane(activePane.session.workingDirectory)
+        // Друга половина приватної вкладки теж приватна.
+        let factory = activePane.session.isPrivate ? (makePrivatePane ?? makePane) : makePane
+        let pane = factory(activePane.session.workingDirectory)
         let index = selectedIndex
         tabs[index].panes.append(pane)
         tabs[index].activePaneID = pane.id
@@ -195,8 +224,12 @@ final class WorkspaceModel: ObservableObject {
 
     private func observeActivePane() {
         // @Published шле нове значення ще до запису у властивість, тому беремо його з потоку.
-        directoryObserver = activePane.session.$workingDirectory
-            .map { TerminalSession.abbreviate($0) }
+        // Домашня папка залежить від бекенду (у пісочниці «~» — її папка), тому слухаємо обидва.
+        let session = activePane.session
+        directoryObserver = Publishers.CombineLatest(session.$workingDirectory, session.$backendKind)
+            .map { [unowned session] directory, _ in
+                TerminalSession.abbreviate(directory, home: session.backend.homeDirectory)
+            }
             .removeDuplicates()
             .sink { [weak self] directory in self?.activeDirectory = directory }
     }
