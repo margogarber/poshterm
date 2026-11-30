@@ -7,6 +7,9 @@ struct PromptField: NSViewRepresentable {
     @Binding var text: String
     var font: NSFont
     var textColor: NSColor
+    /// Курсор і виділення — продукт `CursorStyle` поточної теми (ЛР6).
+    var cursorColor: NSColor
+    var selectionColor: NSColor
     var placeholder: String
     /// Активна панель розділеного вікна: її поле отримує фокус клавіатури.
     var isActive: Bool = true
@@ -50,7 +53,9 @@ struct PromptField: NSViewRepresentable {
         field.placeholderAttributedString = NSAttributedString(
             string: placeholder,
             attributes: [.font: font, .foregroundColor: textColor.withAlphaComponent(0.4)])
-        (field.currentEditor() as? NSTextView)?.insertionPointColor = textColor
+        if let editor = field.currentEditor() as? NSTextView {
+            context.coordinator.style(editor)
+        }
         field.onFocus = onFocus
         // Панель щойно стала активною (⌘], нова вкладка, повернута панель) — переводимо фокус сюди.
         if isActive, !context.coordinator.wasActive {
@@ -74,7 +79,13 @@ struct PromptField: NSViewRepresentable {
         }
 
         func controlTextDidBeginEditing(_ notification: Notification) {
-            (notification.userInfo?["NSFieldEditor"] as? NSTextView)?.insertionPointColor = parent.textColor
+            if let editor = notification.userInfo?["NSFieldEditor"] as? NSTextView { style(editor) }
+        }
+
+        func style(_ editor: NSTextView) {
+            editor.insertionPointColor = parent.cursorColor
+            editor.selectedTextAttributes = [.backgroundColor: parent.selectionColor,
+                                             .foregroundColor: parent.textColor]
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {

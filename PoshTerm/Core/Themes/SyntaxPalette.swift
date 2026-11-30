@@ -1,40 +1,60 @@
 import AppKit
 
-/// Готові до малювання шрифти й кольори, зібрані з профілю і кольорів токенів з БД.
+/// Готові до малювання шрифти й кольори — клієнт абстрактної фабрики тем (ЛР6).
+/// Збирає всі продукти однієї фабрики в одне значення, яке отримують вікно терміналу,
+/// область виводу, рядок вводу і перегляд у налаштуваннях. Від якої саме фабрики
+/// (Dark, Light, Solarized чи профіль з БД) — палітрі байдуже.
 struct SyntaxPalette {
-    struct Style {
-        var color: NSColor
-        var bold: Bool
-    }
+    typealias Style = TokenStyle
 
     static let fontChoices = ["SF Mono", "Menlo", "Monaco", "Courier New", "Andale Mono"]
 
+    let themeName: String
     var font: NSFont
     var boldFont: NSFont
     var smallFont: NSFont
     var background: NSColor
+    var opacity: Double
+    var appearance: NSAppearance.Name
     var foreground: NSColor
+    var error: NSColor
+    var success: NSColor
+    var cursor: NSColor
+    var selection: NSColor
     var styles: [TokenKind: Style]
 
-    init(profile: Profile, colors: [TokenKind: TokenColor]) {
-        font = Self.font(named: profile.fontName, size: profile.fontSize)
-        boldFont = Self.bold(font)
-        smallFont = Self.font(named: profile.fontName, size: max(profile.fontSize - 2, 9))
-        background = NSColor(hex: profile.backgroundHex) ?? .black
-        foreground = NSColor(hex: background.isDark ? "#D4D4D4" : "#1F1F1F") ?? .textColor
+    init(factory: any ThemeFactory) {
+        let scheme = factory.makeSyntaxScheme()
+        let backgroundStyle = factory.makeBackground()
+        let terminalFont = factory.makeFont()
+        let cursorStyle = factory.makeCursor()
+
+        themeName = factory.name
+        font = terminalFont.regular
+        boldFont = terminalFont.bold
+        smallFont = terminalFont.small
+        background = backgroundStyle.color
+        opacity = backgroundStyle.opacity
+        appearance = backgroundStyle.appearance
+        foreground = scheme.foreground
+        error = scheme.error
+        success = scheme.success
+        cursor = cursorStyle.color
+        selection = cursorStyle.selection
         var styles: [TokenKind: Style] = [:]
         for kind in TokenKind.allCases {
-            if let token = colors[kind], let color = NSColor(hex: token.hex) {
-                styles[kind] = Style(color: color, bold: token.isBold)
-            }
+            styles[kind] = scheme.style(for: kind)
         }
         self.styles = styles
     }
 
+    /// Профіль і кольори з БД — через `ProfileThemeFactory`.
+    init(profile: Profile, colors: [TokenKind: TokenColor]) {
+        self.init(factory: ProfileThemeFactory(profile: profile, colors: colors))
+    }
+
     var isDark: Bool { background.isDark }
     var dimmed: NSColor { foreground.withAlphaComponent(0.55) }
-    var error: NSColor { NSColor(hex: isDark ? "#F14C4C" : "#C42B1C") ?? .systemRed }
-    var success: NSColor { NSColor(hex: isDark ? "#23D18B" : "#107C10") ?? .systemGreen }
 
     func attributes(for kind: TokenKind?) -> [NSAttributedString.Key: Any] {
         guard let kind, let style = styles[kind] else {

@@ -39,6 +39,7 @@ enum CommandCategory: String, CaseIterable {
     case layout = "Вкладки і панелі"
     case mode = "Режим виконання"
     case history = "Історія і журнал"
+    case appearance = "Оформлення"
 }
 
 /// Спільний інтерфейс усіх команд терміналу (Command з посібника).

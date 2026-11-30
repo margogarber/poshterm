@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Форма 2 — налаштування (⌘,): вигляд вікна і кольори синтаксису.
+/// Форма 2 — налаштування (⌘,): готові теми (ЛР6), вигляд вікна і кольори синтаксису.
 /// Зміни накопичуються в чернетці з живим переглядом і потрапляють у БД лише після «Зберегти».
 struct SettingsView: View {
     @ObservedObject private var theme: ThemeStore
@@ -28,6 +28,8 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             TabView {
+                themesTab
+                    .tabItem { Label("Теми", systemImage: "swatchpalette") }
                 appearanceTab
                     .tabItem { Label("Вигляд", systemImage: "macwindow") }
                 colorsTab
@@ -38,6 +40,43 @@ struct SettingsView: View {
             footer
         }
         .frame(width: 640, height: 700)
+    }
+
+    // MARK: - Вкладка «Теми» (абстрактна фабрика)
+
+    /// Кожна картка малюється палітрою, яку повністю створює одна фабрика теми,
+    /// тому кольори, фон, шрифт і курсор на картці завжди з одного сімейства.
+    private var themesTab: some View {
+        let current = ThemeKind.matching(profile: draft, colors: draftColors)
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("Оберіть готову тему — фон, шрифт, курсор і кольори всіх токенів зміняться разом. "
+                 + "Розмір вікна і прозорість лишаться вашими.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(ThemeKind.allCases) { kind in
+                    ThemeCard(kind: kind, isSelected: kind == current) { choose(kind) }
+                }
+            }
+            if current == nil {
+                Label("Поточні кольори налаштовано вручну (тема з профілю «\(draft.name)»).",
+                      systemImage: "slider.horizontal.3")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding()
+    }
+
+    /// Підставити продукти фабрики в чернетку: перегляд унизу оновлюється одразу,
+    /// у БД тема потрапить після «Зберегти».
+    private func choose(_ kind: ThemeKind) {
+        let applied = kind.factory.apply(to: draft, existing: draftColors)
+        draft = applied.profile
+        draftColors = applied.colors
+        status = nil
     }
 
     // MARK: - Вкладка «Вигляд»
@@ -202,5 +241,64 @@ struct SettingsView: View {
     private func contrast(of kind: TokenKind, on background: NSColor) -> Double {
         guard let hex = draftColors[kind]?.hex, let color = NSColor(hex: hex) else { return 21 }
         return NSColor.contrastRatio(color, background)
+    }
+}
+
+/// Картка готової теми: міні-термінал, намальований продуктами однієї фабрики.
+struct ThemeCard: View {
+    let kind: ThemeKind
+    let isSelected: Bool
+    let choose: () -> Void
+
+    static let sample = """
+        Get-Item -Path ~
+        $n = 10MB  # ліміт
+        if ($?) { "OK" }
+        """
+
+    var body: some View {
+        let palette = SyntaxPalette(factory: kind.factory)
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                AttributedTextView(text: SyntaxHighlighter.highlight(Self.sample, palette: palette))
+                    .frame(height: 70)
+                    .allowsHitTesting(false)
+                // Рядок вводу з курсором — продукт CursorStyle тієї ж фабрики.
+                HStack(spacing: 4) {
+                    Text("PS ~>")
+                        .font(Font(palette.boldFont as CTFont))
+                        .foregroundStyle(Color(nsColor: palette.dimmed))
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(Color(nsColor: palette.cursor))
+                        .frame(width: 2, height: 15)
+                }
+                .padding(.leading, 10)
+                .padding(.bottom, 10)
+            }
+            .frame(maxWidth: .infinity)
+            .background(Color(nsColor: palette.background))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8)
+                .stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.3),
+                        lineWidth: isSelected ? 3 : 1))
+
+            HStack(spacing: 6) {
+                Text(kind.title).font(.headline)
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                }
+            }
+            Text(kind.subtitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(kind.factory.makeFont().name) \(Int(kind.factory.makeFont().size)) pt · \(kind.factory.makeBackground().color.hexString)")
+                .font(.system(.caption2, design: .monospaced))
+                .foregroundStyle(.secondary)
+            Button(isSelected ? "Обрано" : "Обрати") { choose() }
+                .disabled(isSelected)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

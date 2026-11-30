@@ -10,7 +10,8 @@ struct TerminalWindowView: View {
     init(environment: AppEnvironment) {
         self.environment = environment
         _center = StateObject(wrappedValue: CommandCenter(
-            workspace: WorkspaceModel(makePane: { directory in environment.makePane(in: directory) })))
+            workspace: WorkspaceModel(makePane: { directory in environment.makePane(in: directory) }),
+            theme: environment.theme))
     }
 
     var body: some View {
@@ -112,7 +113,7 @@ struct WorkspaceView: View {
         let width = CGFloat(profile.columns) * charWidth + 2 * OutputView.inset + 16
         let height = CGFloat(profile.rows) * lineHeight + 2 * OutputView.inset + 46 + TabBarView.height
         window.setContentSize(NSSize(width: width.rounded(.up), height: height.rounded(.up)))
-        window.appearance = NSAppearance(named: palette.isDark ? .darkAqua : .aqua)
+        window.appearance = NSAppearance(named: palette.appearance)
         window.isOpaque = profile.opacity >= 0.999
         window.backgroundColor = window.isOpaque ? palette.background : .clear
     }
@@ -345,6 +346,8 @@ struct TerminalPaneView: View {
             PromptField(text: $pane.input,
                         font: palette.font,
                         textColor: palette.foreground,
+                        cursorColor: palette.cursor,
+                        selectionColor: palette.selection,
                         placeholder: placeholder,
                         isActive: isActive,
                         onSubmit: submit,
