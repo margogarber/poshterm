@@ -34,6 +34,7 @@ struct OutputView: NSViewRepresentable {
         guard signature != context.coordinator.signature,
               let textView = scrollView.documentView as? NSTextView else { return }
         context.coordinator.signature = signature
+        textView.selectedTextAttributes = [.backgroundColor: palette.selection]
         textView.textStorage?.setAttributedString(OutputRenderer.render(blocks, palette: palette))
         textView.scrollToEndOfDocument(nil)
     }

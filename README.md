@@ -14,12 +14,13 @@ interpreter, client-server).
 - кілька терміналів: вкладки та розділення вікна (split);
 - локальний AI-помічник (Ollama) і панель довідки до команд.
 
-## Запуск (v0.5)
+## Запуск (v0.6)
 1. `brew install --cask powershell` — PowerShell 7 (`pwsh`).
 2. Для AI-помічника (необов'язково): `brew install ollama && brew services start ollama && ollama pull qwen2.5-coder:7b`.
 3. Відкрити `PoshTerm.xcodeproj` у Xcode 16+ і натиснути ⌘R.
 4. ⌘T — нова вкладка, ⌘D — розділити вікно, ⇧⌘W — закрити панель, ⌘] — інша панель, ⇧⌘P — палітра команд,
-   ⌥⌘Z — скасувати дію, ⌘R — повторити останню команду, ⌘Y — історія, ⌘K — очистити, ⌃C — зупинити, ⌘, — налаштування.
+   ⌥⌘Z — скасувати дію, ⌘R — повторити останню команду, ⌘Y — історія, ⌘K — очистити, ⌃C — зупинити, ⌘, — налаштування,
+   ⌃⌘1 / ⌃⌘2 / ⌃⌘3 — тема Dark / Light / Solarized.
 
 ## Як виконується рядок (ЛР4, патерн Strategy)
 Перемикач у панелі вікна: **Авто · PowerShell · Файл · AI**. У режимі «Авто» стратегію обирає сам рядок:
@@ -32,6 +33,12 @@ interpreter, client-server).
 Ті самі об'єкти використовують меню «Термінал», кнопки панелі, гарячі клавіші й палітра ⇧⌘P.
 `CommandInvoker` веде журнал і стек скасування: закриту панель чи вкладку можна повернути з живою сесією pwsh.
 
+## Теми оформлення (ЛР6, патерн Abstract Factory)
+Тема — сімейство узгоджених об'єктів: кольори синтаксису (`SyntaxScheme`), фон (`BackgroundStyle`),
+шрифт (`TerminalFont`) і курсор (`CursorStyle`). Їх створює одна фабрика `ThemeFactory`:
+`DarkThemeFactory`, `LightThemeFactory`, `SolarizedThemeFactory` або `ProfileThemeFactory` (власні кольори з БД).
+Готову тему можна обрати в налаштуваннях (вкладка «Теми»), у палітрі ⇧⌘P або гарячою клавішею; вона зберігається в профілі.
+
 Інтерактивні програми (vim, top) у цьому режимі не працюють — це свідоме обмеження.
 
 ## Репозиторій
@@ -43,7 +50,8 @@ https://github.com/margogarber/poshterm
 - `PoshTerm/Core` — сесія терміналу (`TerminalSession`), тема (`ThemeStore`), підсвічування — ЛР3;
 - `PoshTerm/Core/Execution` — стратегії виконання і контекст `CommandDispatcher` — ЛР4;
 - `PoshTerm/Core/Commands` — команди терміналу, ініціатор `CommandInvoker`, клієнт `CommandCenter` — ЛР5;
+- `PoshTerm/Core/Themes` — абстрактна фабрика тем і клієнт `SyntaxPalette` — ЛР6;
 - `PoshTerm/App/WorkspaceModel.swift` — вкладки і панелі (одержувач команд) — ЛР5;
 - `PoshTerm/UI` — вікно терміналу, налаштування (⌘,), історія команд (⌘Y) — ЛР3;
-- `PoshTermTests` — unit-тести репозиторіїв, підсвічування, сесії pwsh і стратегій виконання;
+- `PoshTermTests` — unit-тести репозиторіїв, підсвічування, сесії pwsh, стратегій виконання, команд і фабрик тем;
 - `docs/db` — схема БД `schema.sql`; `docs/uml` — UML-діаграми.

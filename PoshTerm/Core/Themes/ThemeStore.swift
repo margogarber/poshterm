@@ -40,6 +40,32 @@ final class ThemeStore: ObservableObject {
         }
     }
 
+    /// Фабрика поточної теми (клієнтам, яким потрібні окремі продукти, а не вся палітра).
+    var factory: any ThemeFactory { ProfileThemeFactory(profile: profile, colors: colors) }
+
+    /// Готова тема, з якою збігається поточний профіль (або `nil`, якщо кольори змінено вручну).
+    var matchingTheme: ThemeKind? { ThemeKind.matching(profile: profile, colors: colors) }
+
+    /// Застосувати готову тему (ЛР6): продукти фабрики записуються в профіль за замовчуванням,
+    /// тож тема переживає перезапуск, а всі відкриті вікна перемальовуються.
+    @discardableResult
+    func apply(_ factory: any ThemeFactory) -> Bool {
+        let applied = factory.apply(to: profile, existing: colors)
+        return restore(profile: applied.profile, colors: applied.colors)
+    }
+
+    /// Записати профіль і кольори без винятку назовні (для команд і їхнього скасування).
+    @discardableResult
+    func restore(profile: Profile, colors: [TokenKind: TokenColor]) -> Bool {
+        do {
+            try save(profile: profile, colors: colors)
+            return true
+        } catch {
+            lastError = "Не вдалося зберегти тему: \(error.localizedDescription)"
+            return false
+        }
+    }
+
     /// Збереження в БД: UPDATE profile і UPSERT token_color, потім повторна вибірка.
     func save(profile draft: Profile, colors draftColors: [TokenKind: TokenColor]) throws {
         var stored = draft

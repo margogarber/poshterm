@@ -10,14 +10,20 @@ import Combine
 final class CommandCenter: ObservableObject {
     let workspace: WorkspaceModel
     let invoker: CommandInvoker
+    /// Одержувач команд «Тема: …» (ЛР6); у тестах команд без тем — `nil`.
+    let theme: ThemeStore?
     @Published var showsPalette = false
 
     private var subscriptions: Set<AnyCancellable> = []
     private var paneSubscriptions: Set<AnyCancellable> = []
 
-    init(workspace: WorkspaceModel, invoker: CommandInvoker = CommandInvoker()) {
+    init(workspace: WorkspaceModel, invoker: CommandInvoker = CommandInvoker(), theme: ThemeStore? = nil) {
         self.workspace = workspace
         self.invoker = invoker
+        self.theme = theme
+        theme?.objectWillChange
+            .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &subscriptions)
         // Меню перераховує доступність команд, коли змінюються вкладки, журнал або стан сесій.
         workspace.objectWillChange
             .sink { [weak self] in self?.objectWillChange.send() }
@@ -54,6 +60,9 @@ final class CommandCenter: ObservableObject {
             UndoLastCommand(invoker: invoker),
             ShowPaletteCommand(center: self),
         ]
+        if let theme {
+            list += ThemeKind.allCases.map { ApplyThemeCommand($0, theme: theme) }
+        }
         return list
     }
 
