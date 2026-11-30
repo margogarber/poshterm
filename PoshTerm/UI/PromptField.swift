@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Рядок вводу команди. NSTextField замість TextField, бо треба перехоплювати
-/// Enter (виконати), ↑↓ (історія з БД) і Esc (очистити) до того, як їх обробить поле.
+/// Enter (виконати), ↑↓ (історія з БД), Tab (доповнення) і Esc (очистити) до того, як їх обробить поле.
 struct PromptField: NSViewRepresentable {
     @Binding var text: String
     var font: NSFont
@@ -19,6 +19,8 @@ struct PromptField: NSViewRepresentable {
     var onEscape: () -> Void
     /// Поле отримало фокус (клік) — панель стає активною.
     var onFocus: () -> Void = {}
+    /// Курсова: Tab — варіанти доповнення для тексту і позиції курсора (UTF-16). `nil` — доповнення немає.
+    var onComplete: (@MainActor (String, Int) async -> CompletionResult?)? = nil
     /// ЛР8: кольори синтаксису для тексту в полі (інтерпретатор PowerShell / zsh).
     var colorize: (String) -> [(range: NSRange, color: NSColor)] = { _ in [] }
 
@@ -71,6 +73,9 @@ struct PromptField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: PromptField
         var wasActive = false
+        private var completionTask: Task<Void, Never>?
+        /// Що замінювати, коли користувач обере пункт меню доповнення.
+        private var menuContext: (result: CompletionResult, base: String, textView: NSTextView)?
 
         init(_ parent: PromptField) {
             self.parent = parent
@@ -120,12 +125,97 @@ struct PromptField: NSViewRepresentable {
             case #selector(NSResponder.moveDown(_:)):
                 replace(in: textView, with: parent.onHistory(false))
                 return true
+            case #selector(NSResponder.insertTab(_:)):
+                complete(in: textView)
+                return true
             case #selector(NSResponder.cancelOperation(_:)):
                 parent.onEscape()
                 return true
             default:
                 return false
             }
+        }
+
+        // MARK: - Tab-доповнення (курсова)
+
+        /// Запит варіантів у фоні: поле не блокується, а застарілу відповідь (текст уже змінився) відкидаємо.
+        private func complete(in textView: NSTextView) {
+            guard let onComplete = parent.onComplete else {
+                NSSound.beep()
+                return
+            }
+            let text = textView.string
+            let cursor = textView.selectedRange().location
+            completionTask?.cancel()
+            completionTask = Task { [weak self, weak textView] in
+                let result = await onComplete(text, cursor)
+                guard !Task.isCancelled, let self, let textView, textView.string == text else { return }
+                self.present(result, in: textView, original: text)
+            }
+        }
+
+        /// Один варіант — вставляємо одразу; кілька — дописуємо спільний початок і показуємо меню.
+        private func present(_ result: CompletionResult?, in textView: NSTextView, original: String) {
+            guard var result, let first = result.items.first else {
+                NSSound.beep()
+                return
+            }
+            if result.items.count == 1 {
+                let applied = result.applying(first.text, to: original)
+                set(applied.text, cursor: applied.cursor, in: textView)
+                return
+            }
+            var base = original
+            let length = (original as NSString).length
+            let typed = (original as NSString).substring(with: NSIntersectionRange(result.replacement,
+                                                                                    NSRange(location: 0, length: length)))
+            let prefix = result.commonPrefix
+            if prefix.count > typed.count {
+                let applied = result.applying(prefix, to: original)
+                set(applied.text, cursor: applied.cursor, in: textView)
+                base = applied.text
+                result.replacement.length = (prefix as NSString).length
+            }
+            showMenu(result, base: base, in: textView)
+        }
+
+        /// Системне меню під словом, що доповнюється: ↑↓, Enter, Esc і пошук набором працюють «з коробки».
+        private func showMenu(_ result: CompletionResult, base: String, in textView: NSTextView) {
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            menu.font = parent.font
+            for item in result.items {
+                let menuItem = NSMenuItem(title: item.title, action: #selector(chooseCompletion(_:)), keyEquivalent: "")
+                menuItem.target = self
+                menuItem.representedObject = item.text
+                menuItem.image = NSImage(systemSymbolName: item.kind.symbol, accessibilityDescription: item.kind.rawValue)
+                if !item.toolTip.isEmpty { menuItem.toolTip = item.toolTip }
+                menu.addItem(menuItem)
+            }
+            menuContext = (result, base, textView)
+
+            var point = NSPoint(x: 0, y: textView.bounds.maxY)
+            if let window = textView.window {
+                let screenRect = textView.firstRect(forCharacterRange: NSRange(location: result.replacement.location, length: 0),
+                                                    actualRange: nil)
+                let local = textView.convert(window.convertFromScreen(screenRect), from: nil)
+                point = NSPoint(x: local.minX, y: textView.isFlipped ? local.maxY + 4 : local.minY - 4)
+            }
+            menu.popUp(positioning: nil, at: point, in: textView)
+        }
+
+        @objc private func chooseCompletion(_ sender: NSMenuItem) {
+            guard let context = menuContext, let text = sender.representedObject as? String else { return }
+            menuContext = nil
+            let applied = context.result.applying(text, to: context.base)
+            set(applied.text, cursor: applied.cursor, in: context.textView)
+        }
+
+        private func set(_ value: String, cursor: Int, in textView: NSTextView) {
+            textView.string = value
+            textView.setSelectedRange(NSRange(location: cursor, length: 0))
+            parent.text = value
+            highlight(textView)
         }
 
         private func replace(in textView: NSTextView, with value: String?) {

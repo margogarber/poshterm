@@ -11,6 +11,8 @@ final class AppEnvironment: ObservableObject {
     let assistant: any CommandAssistant
     /// Картки довідки (ЛР2) — для вбудованої команди `:help` (ЛР8).
     let helpCards: any HelpCardRepository
+    /// Tab-автодоповнення через TabExpansion2 у фоновому pwsh (курсова).
+    let completion: PwshCompletionService
     let databaseWarning: String?
 
     init() {
@@ -27,6 +29,8 @@ final class AppEnvironment: ObservableObject {
         theme = ThemeStore(repository: SQLiteProfileRepository(database))
         assistant = OllamaClient()
         helpCards = SQLiteHelpCardRepository(database)
+        completion = PwshCompletionService()
+        completion.warmUp()
         databaseWarning = warning
     }
 
