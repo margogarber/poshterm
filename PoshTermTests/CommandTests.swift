@@ -26,7 +26,7 @@ final class CommandTests: XCTestCase {
         let history = SQLiteHistoryRepository(try AppDatabase.inMemory())
         let start = folder.path
         let workspace = WorkspaceModel { directory in
-            let session = TerminalSession(history: history, directory: directory ?? start, pwshURL: nil)
+            let session = InteractiveSession(history: history, directory: directory ?? start, backend: LocalPwshBackend(pwshURL: nil))
             return TerminalPane(dispatcher: CommandDispatcher(session: session, assistant: StubAssistant()))
         }
         return (CommandCenter(workspace: workspace, invoker: CommandInvoker(undoLimit: undoLimit)), history)

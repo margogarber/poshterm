@@ -14,13 +14,14 @@ interpreter, client-server).
 - кілька терміналів: вкладки та розділення вікна (split);
 - локальний AI-помічник (Ollama) і панель довідки до команд.
 
-## Запуск (v0.6)
+## Запуск (v0.7)
 1. `brew install --cask powershell` — PowerShell 7 (`pwsh`).
 2. Для AI-помічника (необов'язково): `brew install ollama && brew services start ollama && ollama pull qwen2.5-coder:7b`.
 3. Відкрити `PoshTerm.xcodeproj` у Xcode 16+ і натиснути ⌘R.
 4. ⌘T — нова вкладка, ⌘D — розділити вікно, ⇧⌘W — закрити панель, ⌘] — інша панель, ⇧⌘P — палітра команд,
    ⌥⌘Z — скасувати дію, ⌘R — повторити останню команду, ⌘Y — історія, ⌘K — очистити, ⌃C — зупинити, ⌘, — налаштування,
-   ⌃⌘1 / ⌃⌘2 / ⌃⌘3 — тема Dark / Light / Solarized.
+   ⌃⌘1 / ⌃⌘2 / ⌃⌘3 — тема Dark / Light / Solarized, ⇧⌘N — приватна вкладка,
+   ⌃⌥1 / ⌃⌥2 / ⌃⌥3 — бекенд сесії: локальний pwsh / пісочниця / демо.
 
 ## Як виконується рядок (ЛР4, патерн Strategy)
 Перемикач у панелі вікна: **Авто · PowerShell · Файл · AI**. У режимі «Авто» стратегію обирає сам рядок:
@@ -39,6 +40,16 @@ interpreter, client-server).
 `DarkThemeFactory`, `LightThemeFactory`, `SolarizedThemeFactory` або `ProfileThemeFactory` (власні кольори з БД).
 Готову тему можна обрати в налаштуваннях (вкладка «Теми»), у палітрі ⇧⌘P або гарячою клавішею; вона зберігається в профілі.
 
+## Сесія і бекенд (ЛР7, патерн Bridge)
+Дві незалежні ієрархії, з'єднані полем `TerminalSession.backend`:
+- **абстракція** — як користувач працює з сесією: `InteractiveSession` (кожна команда в історії БД) або
+  `PrivateSession` (приватна вкладка ⇧⌘N, історія лише в пам'яті);
+- **реалізація** (`SessionBackend`) — де виконуються команди: `LocalPwshBackend` (pwsh на цьому Mac),
+  `SandboxPwshBackend` (pwsh у тимчасовій папці з навчальними файлами, яка видаляється після закриття),
+  `DemoBackend` (імітація кількох команд без PowerShell — для демонстрації і тестів); у ЛР9 додасться `RemoteServerBackend`.
+Бекенд можна замінити просто під час роботи — значок ліворуч у рядку вводу, палітра ⇧⌘P або ⌃⌥1…3; вивід не губиться.
+Якщо pwsh не встановлено, нові вкладки відкриваються з демо-бекендом.
+
 Інтерактивні програми (vim, top) у цьому режимі не працюють — це свідоме обмеження.
 
 ## Репозиторій
@@ -51,6 +62,7 @@ https://github.com/margogarber/poshterm
 - `PoshTerm/Core/Execution` — стратегії виконання і контекст `CommandDispatcher` — ЛР4;
 - `PoshTerm/Core/Commands` — команди терміналу, ініціатор `CommandInvoker`, клієнт `CommandCenter` — ЛР5;
 - `PoshTerm/Core/Themes` — абстрактна фабрика тем і клієнт `SyntaxPalette` — ЛР6;
+- `PoshTerm/Core/Sessions` — міст: сесії (`TerminalSession`, `InteractiveSession`, `PrivateSession`) і бекенди (`SessionBackend` + 3 реалізації) — ЛР7;
 - `PoshTerm/App/WorkspaceModel.swift` — вкладки і панелі (одержувач команд) — ЛР5;
 - `PoshTerm/UI` — вікно терміналу, налаштування (⌘,), історія команд (⌘Y) — ЛР3;
 - `PoshTermTests` — unit-тести репозиторіїв, підсвічування, сесії pwsh, стратегій виконання, команд і фабрик тем;
