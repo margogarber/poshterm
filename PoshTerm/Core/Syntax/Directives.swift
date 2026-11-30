@@ -8,6 +8,7 @@ import Foundation
 //     :theme dark            :font 14             :size 120x40
 //     :split                 :tab zsh             :shell zsh
 //     :lang en               :help Get-ChildItem  :clear
+//     :shell server          :attach 3f2a         (ЛР9: сесія на сервері poshterm-server)
 //     :theme light; :font 16 — кілька команд через «;»
 //
 // `DirectiveParser` будує дерево з виразів, а `RunDirectiveCommand` інтерпретує його в контексті
@@ -145,6 +146,19 @@ struct ShellDirective: DirectiveExpression {
     }
 }
 
+/// :attach [id] — під'єднати панель до сесії сервера (ЛР9): за початком ідентифікатора
+/// або до останньої від'єднаної.
+struct AttachDirective: DirectiveExpression {
+    let selector: String?
+
+    @MainActor func interpret(_ context: any DirectiveContext) throws {
+        guard context.perform(AttachServerSessionCommand(selector: selector, pane: context.pane)) else {
+            throw DirectiveError(message: L("Зараз не можна змінити оболонку"))
+        }
+        context.print(L("Під'єднання до сесії сервера %@…", selector ?? L("(остання від'єднана)")))
+    }
+}
+
 /// :lang uk | en — мова інтерфейсу.
 struct LanguageDirective: DirectiveExpression {
     let language: AppLanguage
@@ -208,6 +222,8 @@ enum DirectiveParser {
         Entry(syntax: ":split", summary: "розділити вкладку"),
         Entry(syntax: ":tab [pwsh|zsh]", summary: "нова вкладка"),
         Entry(syntax: ":shell pwsh|zsh|sandbox|demo", summary: "змінити оболонку панелі"),
+        Entry(syntax: ":shell server|server-zsh", summary: "виконувати команди на сервері poshterm-server"),
+        Entry(syntax: ":attach [id]", summary: "під'єднатися до сесії сервера"),
         Entry(syntax: ":lang uk|en", summary: "мова інтерфейсу"),
         Entry(syntax: ":help [команда]", summary: "довідка"),
         Entry(syntax: ":clear", summary: "очистити екран"),
@@ -273,14 +289,14 @@ enum DirectiveParser {
             try expectArguments(0...1)
             guard let argument else { return NewTabDirective(backend: nil) }
             guard let backend = backendKind(argument) else {
-                throw DirectiveError(message: L("Невідома оболонка «%@». Є: pwsh, zsh, sandbox, demo", arguments[0]))
+                throw DirectiveError(message: L("Невідома оболонка «%@». Є: pwsh, zsh, sandbox, demo, server, server-zsh", arguments[0]))
             }
             return NewTabDirective(backend: backend)
 
         case "shell":
             try expectArguments(1...1)
             guard let backend = backendKind(argument ?? "") else {
-                throw DirectiveError(message: L("Невідома оболонка «%@». Є: pwsh, zsh, sandbox, demo", arguments[0]))
+                throw DirectiveError(message: L("Невідома оболонка «%@». Є: pwsh, zsh, sandbox, demo, server, server-zsh", arguments[0]))
             }
             return ShellDirective(backend: backend)
 
@@ -299,6 +315,10 @@ enum DirectiveParser {
             try expectArguments(0...0)
             return ClearDirective()
 
+        case "attach":
+            try expectArguments(0...1)
+            return AttachDirective(selector: argument)
+
         default:
             throw DirectiveError(message: L("Невідома команда «:%@». Список команд: :help", name))
         }
@@ -310,6 +330,8 @@ enum DirectiveParser {
         case "zsh", "mac", "macos", "terminal": return .zsh
         case "sandbox": return .sandbox
         case "demo": return .demo
+        case "server", "remote", "server-pwsh": return .remote
+        case "server-zsh", "remote-zsh": return .remoteZsh
         default: return nil
         }
     }

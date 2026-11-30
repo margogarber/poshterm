@@ -86,6 +86,9 @@ struct WorkspaceView: View {
         .sheet(isPresented: $center.showsPalette) {
             CommandPaletteView(center: center, invoker: invoker)
         }
+        .sheet(isPresented: $center.showsServerSessions) {
+            ServerSessionsView(center: center, pane: workspace.activePane)
+        }
         .onChange(of: theme.revision) { _, _ in
             if let window = window.window { applyProfile(to: window) }
         }
@@ -95,6 +98,15 @@ struct WorkspaceView: View {
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
             ModePicker(center: center, dispatcher: workspace.activePane.dispatcher)
+        }
+        // Оболонка і місце виконання активної панелі (ЛР8–ЛР9) — у верхньому меню вікна.
+        ToolbarItem(placement: .navigation) {
+            ShellPicker(center: center, pane: workspace.activePane, session: workspace.activePane.session,
+                        powerShellFallback: powerShellFallback)
+        }
+        ToolbarItem(placement: .navigation) {
+            LocationMenu(center: center, pane: workspace.activePane, session: workspace.activePane.session,
+                         powerShellFallback: powerShellFallback, showsServerSessions: $center.showsServerSessions)
         }
         ToolbarItemGroup {
             CommandButton(center: center, id: "layout.newTab")
@@ -111,13 +123,19 @@ struct WorkspaceView: View {
         }
     }
 
+    static let minimumWidth: CGFloat = 1340
+
+    /// PowerShell на цьому Mac: справжній pwsh або демо, якщо pwsh не встановлено.
+    private var powerShellFallback: BackendKind { PwshProcess.locate() == nil ? .demo : .local }
+
     /// Розмір вікна в символах (колонки × рядки), фон і прозорість — з профілю в БД.
     private func applyProfile(to window: NSWindow) {
         let palette = theme.palette
         let profile = theme.profile
         let charWidth = ("M" as NSString).size(withAttributes: [.font: palette.font]).width
         let lineHeight = NSLayoutManager().defaultLineHeight(for: palette.font)
-        let width = CGFloat(profile.columns) * charWidth + 2 * OutputView.inset + 16
+        // Не вужче за панель інструментів (ЛР9: перемикач оболонки і меню сервера), щоб кнопки не ховалися за «»».
+        let width = max(CGFloat(profile.columns) * charWidth + 2 * OutputView.inset + 16, Self.minimumWidth)
         let height = CGFloat(profile.rows) * lineHeight + 2 * OutputView.inset + 46 + TabBarView.height
         window.setContentSize(NSSize(width: width.rounded(.up), height: height.rounded(.up)))
         window.appearance = NSAppearance(named: palette.appearance)

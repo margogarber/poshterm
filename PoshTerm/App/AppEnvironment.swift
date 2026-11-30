@@ -40,13 +40,17 @@ final class AppEnvironment: ObservableObject {
         return PwshProcess.locate() == nil ? .demo : .local
     }
 
-    /// Фабрика реалізацій мосту (ЛР7; zsh — ЛР8).
+    /// PowerShell на цьому Mac: справжній pwsh або демо, якщо його немає.
+    var localPowerShell: BackendKind { PwshProcess.locate() == nil ? .demo : .local }
+
+    /// Фабрика реалізацій мосту (ЛР7; zsh — ЛР8; сервер — ЛР9).
     func makeBackend(_ kind: BackendKind) -> any SessionBackend {
         switch kind {
         case .local: return LocalPwshBackend()
         case .sandbox: return SandboxPwshBackend()
         case .demo: return DemoBackend(startupDelay: .milliseconds(300))
         case .zsh: return LocalZshBackend()
+        case .remote, .remoteZsh: return RemoteServerBackend(kind: kind)
         }
     }
 

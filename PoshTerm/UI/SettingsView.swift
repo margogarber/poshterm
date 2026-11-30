@@ -1,26 +1,43 @@
 import AppKit
 import SwiftUI
 
-/// Форма 2 — налаштування (⌘,): мова й оболонка (ЛР8), готові теми (ЛР6), вигляд вікна і кольори синтаксису.
-/// Зміни оформлення накопичуються в чернетці з живим переглядом і потрапляють у БД лише після «Зберегти».
+/// Форма 2 — налаштування (⌘,): мова, оболонка і сервер (ЛР8–ЛР9), готові теми (ЛР6), вигляд вікна і кольори.
+///
+/// Вкладка «Загальні» застосовується одразу — там немає ні перегляду коду, ні кнопок «Зберегти»/«Скинути»,
+/// бо їм нічого було б робити. Зміни оформлення («Теми», «Вигляд», «Кольори») накопичуються в чернетці
+/// з живим переглядом і потрапляють у БД лише після «Зберегти».
 struct SettingsView: View {
+    enum Tab: Hashable {
+        case general, themes, appearance, colors
+
+        /// Вкладка редагує чернетку оформлення (є перегляд і «Зберегти»).
+        var editsDraft: Bool { self != .general }
+    }
+
     @ObservedObject private var theme: ThemeStore
     @ObservedObject private var language = LanguageStore.shared
     /// Оболонка нових вкладок (ключ той самий, що `AppEnvironment.defaultShellKey`).
     @AppStorage("defaultShell") private var defaultShell = ShellDialect.powershell.rawValue
+    /// Адреса сервера сесій (ЛР9), ключі ті самі, що `ServerConnection.hostKey/portKey`.
+    @AppStorage("serverHost") private var serverHost = "127.0.0.1"
+    @AppStorage("serverPort") private var serverPort = 7878
+    @State private var tab: Tab = .general
     @State private var draft: Profile
     @State private var draftColors: [TokenKind: TokenColor]
     @State private var status: String?
     @State private var statusIsError = false
 
-    static let sample = """
-        # Знайти великі PDF-файли
+    /// Зразок коду для перегляду; коментар і рядок — мовою інтерфейсу.
+    static var sample: String {
+        """
+        # \(L("Знайти великі PDF-файли"))
         $limit = 10MB
         Get-ChildItem -Path ~/Documents -Recurse -Filter *.pdf |
             Where-Object { $_.Length -gt $limit } |
             Sort-Object Length -Descending
-        if ($?) { Write-Output "Готово: 3 файли" }
+        if ($?) { Write-Output "\(L("Готово: 3 файли"))" }
         """
+    }
 
     init(theme: ThemeStore) {
         _theme = ObservedObject(wrappedValue: theme)
@@ -30,19 +47,27 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TabView {
+            TabView(selection: $tab) {
                 generalTab
                     .tabItem { Label(L("Загальні"), systemImage: "gearshape") }
+                    .tag(Tab.general)
                 themesTab
                     .tabItem { Label(L("Теми"), systemImage: "swatchpalette") }
+                    .tag(Tab.themes)
                 appearanceTab
                     .tabItem { Label(L("Вигляд"), systemImage: "macwindow") }
+                    .tag(Tab.appearance)
                 colorsTab
                     .tabItem { Label(L("Кольори"), systemImage: "paintpalette") }
+                    .tag(Tab.colors)
             }
             .padding([.horizontal, .top])
-            preview
-            footer
+            if tab.editsDraft {
+                preview
+                footer
+            } else {
+                Spacer(minLength: 20)
+            }
         }
         .frame(width: 640, height: 700)
         // Тему могли змінити поза налаштуваннями (⌃⌘1…3, :theme у ЛР8) — чернетка береться з БД заново.
@@ -59,7 +84,7 @@ struct SettingsView: View {
                         Text(language.nativeName).tag(language)
                     }
                 }
-                .pickerStyle(.radioGroup)
+                .pickerStyle(.menu)
             } header: {
                 Text(L("Мова інтерфейсу"))
             } footer: {
@@ -72,12 +97,33 @@ struct SettingsView: View {
                     Text("PowerShell 7 (pwsh)").tag(ShellDialect.powershell.rawValue)
                     Text(L("zsh — як у Terminal.app")).tag(ShellDialect.zsh.rawValue)
                 }
-                .pickerStyle(.radioGroup)
+                .pickerStyle(.menu)
             } header: {
                 Text(L("Оболонка нових вкладок"))
             } footer: {
-                Text(L("zsh можна відкрити й поруч із PowerShell: ⌃⌘T, меню бекенду в рядку вводу або :tab zsh."))
+                Text(L("Оболонку відкритої вкладки перемикає «PowerShell | Термінал» угорі вікна; також ⌃⌘T або :tab zsh."))
                     .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                TextField(L("Адреса"), text: $serverHost, prompt: Text("127.0.0.1"))
+                TextField(L("Порт"), value: $serverPort, format: .number.grouping(.never))
+            } header: {
+                Text(L("Сервер сесій poshterm-server"))
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L("Використовується, коли вгорі вікна обрано «Сервер». Запуск сервера:"))
+                    Text(RemoteServerBackend.startHint)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Section {
+                Label(L("Зміни на цій вкладці застосовуються одразу — зберігати їх не потрібно."),
+                      systemImage: "checkmark.circle")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             }
         }
@@ -293,11 +339,13 @@ struct ThemeCard: View {
     let isSelected: Bool
     let choose: () -> Void
 
-    static let sample = """
+    static var sample: String {
+        """
         Get-Item -Path ~
-        $n = 10MB  # ліміт
+        $n = 10MB  # \(L("ліміт"))
         if ($?) { "OK" }
         """
+    }
 
     var body: some View {
         let palette = SyntaxPalette(factory: kind.factory)
