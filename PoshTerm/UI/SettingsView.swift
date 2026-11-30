@@ -1,10 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Форма 2 — налаштування (⌘,): готові теми (ЛР6), вигляд вікна і кольори синтаксису.
-/// Зміни накопичуються в чернетці з живим переглядом і потрапляють у БД лише після «Зберегти».
+/// Форма 2 — налаштування (⌘,): мова й оболонка (ЛР8), готові теми (ЛР6), вигляд вікна і кольори синтаксису.
+/// Зміни оформлення накопичуються в чернетці з живим переглядом і потрапляють у БД лише після «Зберегти».
 struct SettingsView: View {
     @ObservedObject private var theme: ThemeStore
+    @ObservedObject private var language = LanguageStore.shared
+    /// Оболонка нових вкладок (ключ той самий, що `AppEnvironment.defaultShellKey`).
+    @AppStorage("defaultShell") private var defaultShell = ShellDialect.powershell.rawValue
     @State private var draft: Profile
     @State private var draftColors: [TokenKind: TokenColor]
     @State private var status: String?
@@ -28,18 +31,57 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             TabView {
+                generalTab
+                    .tabItem { Label(L("Загальні"), systemImage: "gearshape") }
                 themesTab
-                    .tabItem { Label("Теми", systemImage: "swatchpalette") }
+                    .tabItem { Label(L("Теми"), systemImage: "swatchpalette") }
                 appearanceTab
-                    .tabItem { Label("Вигляд", systemImage: "macwindow") }
+                    .tabItem { Label(L("Вигляд"), systemImage: "macwindow") }
                 colorsTab
-                    .tabItem { Label("Кольори", systemImage: "paintpalette") }
+                    .tabItem { Label(L("Кольори"), systemImage: "paintpalette") }
             }
             .padding([.horizontal, .top])
             preview
             footer
         }
         .frame(width: 640, height: 700)
+        // Тему могли змінити поза налаштуваннями (⌃⌘1…3, :theme у ЛР8) — чернетка береться з БД заново.
+        .onChange(of: theme.revision) { _, _ in resetDraft() }
+    }
+
+    // MARK: - Вкладка «Загальні» (ЛР8): мова інтерфейсу і оболонка нових вкладок
+
+    private var generalTab: some View {
+        Form {
+            Section {
+                Picker(L("Мова"), selection: $language.language) {
+                    ForEach(AppLanguage.allCases) { language in
+                        Text(language.nativeName).tag(language)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+            } header: {
+                Text(L("Мова інтерфейсу"))
+            } footer: {
+                Text(L("Змінюється одразу, без перезапуску. У рядку вводу: :lang en або :lang uk."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Picker(L("Оболонка"), selection: $defaultShell) {
+                    Text("PowerShell 7 (pwsh)").tag(ShellDialect.powershell.rawValue)
+                    Text(L("zsh — як у Terminal.app")).tag(ShellDialect.zsh.rawValue)
+                }
+                .pickerStyle(.radioGroup)
+            } header: {
+                Text(L("Оболонка нових вкладок"))
+            } footer: {
+                Text(L("zsh можна відкрити й поруч із PowerShell: ⌃⌘T, меню бекенду в рядку вводу або :tab zsh."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
     }
 
     // MARK: - Вкладка «Теми» (абстрактна фабрика)
@@ -49,8 +91,7 @@ struct SettingsView: View {
     private var themesTab: some View {
         let current = ThemeKind.matching(profile: draft, colors: draftColors)
         return VStack(alignment: .leading, spacing: 14) {
-            Text("Оберіть готову тему — фон, шрифт, курсор і кольори всіх токенів зміняться разом. "
-                 + "Розмір вікна і прозорість лишаться вашими.")
+            Text(L("Оберіть готову тему — фон, шрифт, курсор і кольори всіх токенів зміняться разом. Розмір вікна і прозорість лишаться вашими."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -60,7 +101,7 @@ struct SettingsView: View {
                 }
             }
             if current == nil {
-                Label("Поточні кольори налаштовано вручну (тема з профілю «\(draft.name)»).",
+                Label(L("Поточні кольори налаштовано вручну (тема з профілю «%@»).", draft.name),
                       systemImage: "slider.horizontal.3")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -83,18 +124,18 @@ struct SettingsView: View {
 
     private var appearanceTab: some View {
         Form {
-            Section("Шрифт") {
-                Picker("Шрифт", selection: $draft.fontName) {
+            Section(L("Шрифт")) {
+                Picker(L("Шрифт"), selection: $draft.fontName) {
                     ForEach(SyntaxPalette.fontChoices, id: \.self) { Text($0).tag($0) }
                 }
                 Stepper(value: $draft.fontSize, in: 8...48, step: 1) {
-                    Text("Розмір шрифту: \(Int(draft.fontSize)) pt")
+                    Text(L("Розмір шрифту: %ld pt", Int(draft.fontSize)))
                 }
             }
-            Section("Фон вікна") {
-                ColorPicker("Колір фону", selection: color(for: $draft.backgroundHex), supportsOpacity: false)
+            Section(L("Фон вікна")) {
+                ColorPicker(L("Колір фону"), selection: color(for: $draft.backgroundHex), supportsOpacity: false)
                 HStack {
-                    Text("Непрозорість")
+                    Text(L("Непрозорість"))
                     Slider(value: $draft.opacity, in: 0.3...1.0)
                     Text("\(Int((draft.opacity * 100).rounded())) %")
                         .monospacedDigit()
@@ -103,15 +144,15 @@ struct SettingsView: View {
             }
             Section {
                 Stepper(value: $draft.columns, in: 40...400, step: 10) {
-                    Text("Колонки: \(draft.columns)")
+                    Text(L("Колонки: %ld", draft.columns))
                 }
                 Stepper(value: $draft.rows, in: 10...200, step: 2) {
-                    Text("Рядки: \(draft.rows)")
+                    Text(L("Рядки: %ld", draft.rows))
                 }
             } header: {
-                Text("Розмір вікна в символах")
+                Text(L("Розмір вікна в символах"))
             } footer: {
-                Text("Відкриті вікна змінять розмір після «Зберегти».")
+                Text(L("Відкриті вікна змінять розмір після «Зберегти»."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -135,21 +176,21 @@ struct SettingsView: View {
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(.secondary)
                             .frame(width: 64, alignment: .leading)
-                        Toggle("Жирний", isOn: tokenBold(kind))
+                        Toggle(L("Жирний"), isOn: tokenBold(kind))
                             .toggleStyle(.checkbox)
                         Spacer()
                         let ratio = contrast(of: kind, on: background)
                         if ratio < 3 {
                             Label(String(format: "%.1f : 1", ratio), systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.orange)
-                                .help("Низький контраст з фоном — текст буде погано видно")
+                                .help(L("Низький контраст з фоном — текст буде погано видно"))
                         }
                     }
                 }
             } header: {
-                Text("Кольори синтаксичних конструкцій")
+                Text(L("Кольори синтаксичних конструкцій"))
             } footer: {
-                Text("⚠ — контраст з фоном менше 3 : 1 (рекомендація WCAG для тексту).")
+                Text(L("⚠ — контраст з фоном менше 3 : 1 (рекомендація WCAG для тексту)."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -162,7 +203,7 @@ struct SettingsView: View {
     private var preview: some View {
         let palette = SyntaxPalette(profile: draft, colors: draftColors)
         return VStack(alignment: .leading, spacing: 6) {
-            Text("Попередній перегляд").font(.headline)
+            Text(L("Попередній перегляд")).font(.headline)
             AttributedTextView(text: SyntaxHighlighter.highlight(Self.sample, palette: palette))
                 .frame(height: 150)
                 .background(Color(nsColor: palette.background).opacity(draft.opacity))
@@ -180,9 +221,9 @@ struct SettingsView: View {
                     .foregroundStyle(statusIsError ? Color.red : Color.green)
             }
             Spacer()
-            Button("Скинути зміни") { resetDraft() }
+            Button(L("Скинути зміни")) { resetDraft() }
                 .disabled(!isDirty)
-            Button("Зберегти") { save() }
+            Button(L("Зберегти")) { save() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!isDirty)
         }
@@ -202,10 +243,10 @@ struct SettingsView: View {
         do {
             try theme.save(profile: draft, colors: draftColors)
             resetDraft()
-            status = "Збережено в БД о \(Date().formatted(date: .omitted, time: .standard))"
+            status = L("Збережено в БД о %@", Date().formatted(date: .omitted, time: .standard))
             statusIsError = false
         } catch {
-            status = "Не вдалося зберегти: \(error.localizedDescription)"
+            status = L("Не вдалося зберегти: %@", error.localizedDescription)
             statusIsError = true
         }
     }
@@ -246,6 +287,8 @@ struct SettingsView: View {
 
 /// Картка готової теми: міні-термінал, намальований продуктами однієї фабрики.
 struct ThemeCard: View {
+    /// Перемальовувати картку при зміні мови (ЛР8).
+    @ObservedObject var language = LanguageStore.shared
     let kind: ThemeKind
     let isSelected: Bool
     let choose: () -> Void
@@ -296,7 +339,7 @@ struct ThemeCard: View {
             Text("\(kind.factory.makeFont().name) \(Int(kind.factory.makeFont().size)) pt · \(kind.factory.makeBackground().color.hexString)")
                 .font(.system(.caption2, design: .monospaced))
                 .foregroundStyle(.secondary)
-            Button(isSelected ? "Обрано" : "Обрати") { choose() }
+            Button(isSelected ? L("Обрано") : L("Обрати")) { choose() }
                 .disabled(isSelected)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

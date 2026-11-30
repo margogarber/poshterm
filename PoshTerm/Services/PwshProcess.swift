@@ -60,6 +60,9 @@ final class PwshProcess: @unchecked Sendable {
 
     var isRunning: Bool { process.isRunning }
 
+    /// PID процесу — для ⌃C у zsh (сигнал його дочірнім процесам, ЛР8).
+    var processIdentifier: Int32 { process.processIdentifier }
+
     /// Запускає процес; для сесії це `pwsh -NoLogo -NoProfile -NonInteractive -Command -` (команди зі stdin).
     func start(in directory: URL) throws {
         process.executableURL = executableURL

@@ -9,6 +9,8 @@ struct OutputView: NSViewRepresentable {
     let blocks: [OutputBlock]
     let palette: SyntaxPalette
     let revision: Int
+    /// Мова інтерфейсу (ЛР8): інша мова — інші входи вигляду, тож підписи блоків перемальовуються.
+    var language: AppLanguage = AppLanguage.current
 
     final class Coordinator {
         var signature: Int?
@@ -24,6 +26,7 @@ struct OutputView: NSViewRepresentable {
         // Перемальовуємо лише коли змінились блоки або тема: вивід приходить рядок за рядком.
         var hasher = Hasher()
         hasher.combine(revision)
+        hasher.combine(language.rawValue)   // ЛР8: зміна мови — нові підписи блоків
         hasher.combine(blocks.count)
         if let last = blocks.last {
             hasher.combine(last.id)
@@ -61,9 +64,11 @@ enum OutputRenderer {
             }
             if index > 0 { result.append(NSAttributedString(string: "\n", attributes: plain)) }
 
-            result.append(NSAttributedString(string: "PS \(block.directory)> ",
+            // Промпт і лексер — мовою оболонки, у якій виконувалась команда (PowerShell або zsh, ЛР8).
+            let dialect = block.kind == .directive ? ShellDialect.powershell : block.dialect
+            result.append(NSAttributedString(string: block.dialect.prompt(block.directory) + " ",
                                              attributes: [.font: palette.boldFont, .foregroundColor: palette.dimmed]))
-            result.append(SyntaxHighlighter.highlight(block.command, palette: palette))
+            result.append(SyntaxHighlighter.highlight(block.command, palette: palette, dialect: dialect))
             result.append(NSAttributedString(string: "\n", attributes: plain))
 
             for line in block.lines {
@@ -77,19 +82,20 @@ enum OutputRenderer {
     private static func footer(for block: OutputBlock, palette: SyntaxPalette) -> NSAttributedString {
         let small = palette.smallFont
         guard let code = block.exitCode else {
-            return NSAttributedString(string: "⋯ виконується · \(block.kind.title)\n", attributes: [.font: small, .foregroundColor: palette.dimmed])
+            return NSAttributedString(string: L("⋯ виконується · %@", block.engineTitle) + "\n",
+                                      attributes: [.font: small, .foregroundColor: palette.dimmed])
         }
         let footer = NSMutableAttributedString(
-            string: code == 0 ? "✓ 0" : "✗ код \(code)",
+            string: code == 0 ? "✓ 0" : L("✗ код %ld", code),
             attributes: [.font: small, .foregroundColor: code == 0 ? palette.success : palette.error])
         let time = block.startedAt.formatted(date: .omitted, time: .standard)
-        footer.append(NSAttributedString(string: " · \(formatDuration(block.durationMs ?? 0)) · \(time) · \(block.kind.title)\n",
+        footer.append(NSAttributedString(string: " · \(formatDuration(block.durationMs ?? 0)) · \(time) · \(block.engineTitle)\n",
                                          attributes: [.font: small, .foregroundColor: palette.dimmed]))
         return footer
     }
 
     static func formatDuration(_ milliseconds: Int) -> String {
-        milliseconds < 1000 ? "\(milliseconds) мс" : String(format: "%.1f с", Double(milliseconds) / 1000)
+        milliseconds < 1000 ? L("%ld мс", milliseconds) : L("%.1f с", Double(milliseconds) / 1000)
     }
 }
 

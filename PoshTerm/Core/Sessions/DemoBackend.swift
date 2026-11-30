@@ -9,7 +9,7 @@ import Foundation
 @MainActor
 final class DemoBackend: SessionBackend {
     var kind: BackendKind { .demo }
-    var detail: String { "демо-режим, команди не виконуються в PowerShell" }
+    var detail: String { L("демо-режим, команди не виконуються в PowerShell") }
     let homeDirectory = "/Users/demo"
     var onEvent: (@MainActor (BackendEvent) -> Void)?
 

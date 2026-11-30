@@ -12,15 +12,24 @@ final class CommandCenter: ObservableObject {
     let invoker: CommandInvoker
     /// Одержувач команд «Тема: …» (ЛР6); у тестах команд без тем — `nil`.
     let theme: ThemeStore?
+    /// Картки довідки для `:help` (ЛР8); у тестах — `nil`.
+    let helpCards: (any HelpCardRepository)?
     @Published var showsPalette = false
 
     private var subscriptions: Set<AnyCancellable> = []
     private var paneSubscriptions: Set<AnyCancellable> = []
 
-    init(workspace: WorkspaceModel, invoker: CommandInvoker = CommandInvoker(), theme: ThemeStore? = nil) {
+    init(workspace: WorkspaceModel, invoker: CommandInvoker = CommandInvoker(), theme: ThemeStore? = nil,
+         helpCards: (any HelpCardRepository)? = nil) {
         self.workspace = workspace
         self.invoker = invoker
         self.theme = theme
+        self.helpCards = helpCards
+        // Зміна мови (ЛР8) — меню «Термінал» перебудовується з новими назвами команд.
+        LanguageStore.shared.$language
+            .dropFirst()
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &subscriptions)
         theme?.objectWillChange
             .sink { [weak self] in self?.objectWillChange.send() }
             .store(in: &subscriptions)
@@ -54,6 +63,9 @@ final class CommandCenter: ObservableObject {
             SelectTabCommand(offset: 1, workspace: workspace),
             SelectTabCommand(offset: -1, workspace: workspace),
         ]
+        if workspace.canOpenTab(backend: .zsh) {
+            list.insert(NewShellTabCommand(.zsh, workspace: workspace), at: 4)
+        }
         list += ExecutionMode.allCases.map { SetExecutionModeCommand($0, dispatcher: pane.dispatcher) }
         if pane.makeBackend != nil {
             list += BackendKind.allCases.map { SwitchBackendCommand($0, pane: pane) }
@@ -91,7 +103,11 @@ final class CommandCenter: ObservableObject {
     @discardableResult
     func submit(_ text: String, in pane: TerminalPane,
                 source: CommandSource = .typed, forcing kind: ExecutionKind? = nil) -> Bool {
-        perform(RunInputCommand(text, in: pane, source: source, forcing: kind))
+        // «:theme dark» — вбудована команда терміналу, її виконує інтерпретатор міні-мови (ЛР8).
+        if kind == nil, DirectiveParser.isDirective(text) {
+            return perform(RunDirectiveCommand(text, in: pane, center: self))
+        }
+        return perform(RunInputCommand(text, in: pane, source: source, forcing: kind))
     }
 
     /// Виконати команду, обрану в історії (кнопка «Виконати» у вікні історії).

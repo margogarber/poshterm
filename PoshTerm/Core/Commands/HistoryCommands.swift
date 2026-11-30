@@ -24,7 +24,7 @@ final class RerunFromHistoryCommand: TerminalCommand {
         self.explicitCommand = command
     }
 
-    var title: String { "Повторити останню команду" }
+    var title: String { L("Повторити останню команду") }
 
     /// Що саме буде виконано.
     var command: String? {
@@ -53,7 +53,7 @@ final class RerunFromHistoryCommand: TerminalCommand {
 @MainActor
 final class ShowHistoryCommand: TerminalCommand {
     let id = "history.show"
-    let title = "Історія команд…"
+    var title: String { L("Історія команд…") }
     let symbol = "clock.arrow.circlepath"
     let category = CommandCategory.history
     let shortcut: CommandShortcut? = CommandShortcut(key: "y")
@@ -84,7 +84,7 @@ final class UndoLastCommand: TerminalCommand {
     }
 
     var title: String {
-        invoker.undoTitle.map { "Скасувати: \($0)" } ?? "Скасувати останню дію"
+        invoker.undoTitle.map { L("Скасувати: %@", $0) } ?? L("Скасувати останню дію")
     }
 
     var isEnabled: Bool { invoker.canUndo }
@@ -100,7 +100,7 @@ final class UndoLastCommand: TerminalCommand {
 @MainActor
 final class ShowPaletteCommand: TerminalCommand {
     let id = "history.palette"
-    let title = "Палітра команд…"
+    var title: String { L("Палітра команд…") }
     let symbol = "command"
     let category = CommandCategory.history
     let shortcut: CommandShortcut? = CommandShortcut(key: "p", modifiers: [.command, .shift])

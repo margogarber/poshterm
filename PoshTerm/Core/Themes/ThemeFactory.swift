@@ -99,9 +99,9 @@ enum ThemeKind: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .dark:      return "темний фон, яскраві кольори"
-        case .light:     return "білий фон для світлого дня"
-        case .solarized: return "м'які кольори, менше втомлює очі"
+        case .dark:      return L("темний фон, яскраві кольори")
+        case .light:     return L("білий фон для світлого дня")
+        case .solarized: return L("м'які кольори, менше втомлює очі")
         }
     }
 

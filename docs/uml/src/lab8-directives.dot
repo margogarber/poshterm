@@ -1,0 +1,23 @@
+digraph G { graph [fontname="DejaVu Sans", rankdir=TB, nodesep=0.35, ranksep=0.65, dpi=200, pad=0.2, newrank=true];
+node [shape=plain, fontname="DejaVu Sans", fontsize=11]; edge [fontname="DejaVu Sans", fontsize=9, color="#333333"];
+run [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EAF7EE" CELLPADDING="4"><FONT POINT-SIZE="9">«Client · команда ЛР5»</FONT><BR/><B>RunDirectiveCommand</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ text: String</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ execute(): parse → interpret →<BR/>   блок виводу + історія</TD></TR></TABLE>>];
+dparser [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#F2F2F2" CELLPADDING="4"><FONT POINT-SIZE="9">«Parser»</FONT><BR/><B>DirectiveParser</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ catalog: [Entry]</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ isDirective(text): Bool<BR/>+ parse(text) throws → DirectiveExpression</TD></TR></TABLE>>];
+dctx [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«protocol · Context»</FONT><BR/><B>DirectiveContext</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ theme, workspace, pane</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ perform(TerminalCommand): Bool<BR/>+ helpCard(for:)<BR/>+ print(_:) / runInShell(_:)</TD></TR></TABLE>>];
+tctx [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Context»</FONT><BR/><B>TerminalDirectiveContext</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">center: CommandCenter<BR/>lines: [OutputLine]</TD></TR></TABLE>>];
+dexpr [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«protocol · AbstractExpression»</FONT><BR/><B>DirectiveExpression</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ interpret(_ context) throws</TD></TR></TABLE>>];
+seq [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFF4D6" CELLPADDING="4"><FONT POINT-SIZE="9">«NonterminalExpression»</FONT><BR/><B>SequenceDirective</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">parts: [DirectiveExpression]</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">:theme light; :font 16</TD></TR></TABLE>>];
+dterms [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFF4D6" CELLPADDING="4"><FONT POINT-SIZE="9">«TerminalExpression»</FONT><BR/><B>Вбудовані команди</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">ThemeDirective        :theme dark<BR/>FontSizeDirective     :font 14<BR/>WindowSizeDirective   :size 120x40<BR/>SplitDirective        :split<BR/>NewTabDirective       :tab zsh<BR/>ShellDirective        :shell zsh<BR/>LanguageDirective     :lang en<BR/>HelpDirective         :help ls<BR/>ClearDirective        :clear</TD></TR></TABLE>>];
+cmds [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#F2F2F2" CELLPADDING="4"><FONT POINT-SIZE="9">«Команди ЛР5 (Receiver — вікно)»</FONT><BR/><B>TerminalCommand</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">ApplyThemeCommand, SplitPaneCommand,<BR/>NewShellTabCommand, SwitchBackendCommand,<BR/>ClearScreenCommand → журнал і ⌥⌘Z</TD></TR></TABLE>>];
+run -> dparser [arrowhead=vee, label=" parse(text)"];
+run -> tctx [arrowhead=vee, label=" створює"];
+dparser -> dexpr [arrowhead=vee, style=dashed, label=" будує"];
+dctx -> tctx [dir=back, arrowtail=onormal, style=dashed];
+dexpr -> seq [dir=back, arrowtail=onormal, style=dashed];
+dexpr -> dterms [dir=back, arrowtail=onormal, style=dashed];
+seq -> dexpr [arrowhead=odiamond, dir=back, arrowtail=odiamond, label=" 1..*"];
+dterms -> dctx [arrowhead=vee, style=dashed, label=" interpret(context)"];
+tctx -> cmds [arrowhead=vee, label=" perform"];
+{rank=same; run; dparser;}
+{rank=same; dexpr; tctx;}
+{rank=same; seq; dterms; cmds;}
+}

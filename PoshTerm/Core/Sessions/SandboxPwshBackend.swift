@@ -12,7 +12,7 @@ import Foundation
 @MainActor
 final class SandboxPwshBackend: LocalPwshBackend {
     override var kind: BackendKind { .sandbox }
-    override var detail: String { "pwsh у пісочниці \(folder?.path ?? root.path)" }
+    override var detail: String { L("pwsh у пісочниці %@", folder?.path ?? root.path) }
     override var homeDirectory: String { folder?.path ?? root.path }
 
     /// Де створюються папки пісочниць (у тестах — тимчасова папка тесту).

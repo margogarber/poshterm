@@ -27,7 +27,7 @@ final class PowerShellStrategy: ExecutionStrategy {
 
     func execute(_ request: ExecutionRequest, output: any ExecutionOutput) async -> ExecutionResult {
         guard let host else {
-            output.write("Сесія PowerShell недоступна", isError: true)
+            output.write(L("Сесія оболонки недоступна"), isError: true)
             return ExecutionResult(exitCode: 127)
         }
         // Вивід pwsh приходить у сесію рядок за рядком і сам потрапляє в поточний блок.

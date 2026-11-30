@@ -28,7 +28,7 @@ struct CommandPaletteView: View {
         return center.commands
             .filter { $0.id != "history.palette" }
             .filter { command in
-                let haystack = "\(command.title) \(command.category.rawValue) \(command.shortcut?.symbol ?? "")".lowercased()
+                let haystack = "\(command.title) \(command.category.title) \(command.category.rawValue) \(command.shortcut?.symbol ?? "")".lowercased()
                 return words.allSatisfy { haystack.contains($0) }
             }
             .map { Item($0) }
@@ -39,7 +39,7 @@ struct CommandPaletteView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Image(systemName: "command").foregroundStyle(.secondary)
-                TextField("Що зробити? Напр.: вкладка, split, очистити…", text: $query)
+                TextField(L("Що зробити? Напр.: вкладка, split, очистити…"), text: $query)
                     .textFieldStyle(.plain)
                     .font(.title3)
                     .focused($searchFocused)
@@ -50,7 +50,7 @@ struct CommandPaletteView: View {
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
-                    .help("Закрити палітру")
+                    .help(L("Закрити палітру"))
             }
             .padding(10)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -64,7 +64,7 @@ struct CommandPaletteView: View {
                                 .onTapGesture { run(items, at: index) }
                         }
                         if items.isEmpty {
-                            Text("Немає такої команди").foregroundStyle(.secondary).padding(8)
+                            Text(L("Немає такої команди")).foregroundStyle(.secondary).padding(8)
                         }
                     }
                 }
@@ -88,7 +88,7 @@ struct CommandPaletteView: View {
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 1) {
                 Text(command.title)
-                Text(command.category.rawValue)
+                Text(command.category.title)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -113,9 +113,9 @@ struct CommandPaletteView: View {
     private var journal: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Text("Журнал команд").font(.caption.bold())
+                Text(L("Журнал команд")).font(.caption.bold())
                 Spacer()
-                Text(invoker.canUndo ? "⌥⌘Z — скасувати: \(invoker.undoTitle ?? "")" : "Немає дій для скасування")
+                Text(invoker.canUndo ? L("⌥⌘Z — скасувати: %@", invoker.undoTitle ?? "") : L("Немає дій для скасування"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -124,7 +124,7 @@ struct CommandPaletteView: View {
                 HStack(spacing: 6) {
                     Image(systemName: entry.undone ? "arrow.uturn.backward" : "checkmark")
                         .foregroundStyle(entry.undone ? Color.orange : Color.green)
-                    Text(entry.undone ? "скасовано: \(entry.title)" : entry.title).lineLimit(1)
+                    Text(entry.undone ? L("скасовано: %@", entry.title) : entry.title).lineLimit(1)
                     Spacer()
                     Text(entry.date.formatted(date: .omitted, time: .standard))
                         .foregroundStyle(.secondary)

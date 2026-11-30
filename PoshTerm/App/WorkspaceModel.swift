@@ -77,12 +77,16 @@ final class WorkspaceModel: ObservableObject {
     private let makePane: @MainActor (_ directory: String?) -> TerminalPane
     /// Приватна панель (ЛР7, `PrivateSession`); `nil` — приватних вкладок немає.
     private let makePrivatePane: (@MainActor (_ directory: String?) -> TerminalPane)?
+    /// Панель з конкретним бекендом (ЛР8: вкладка zsh); `nil` — лише бекенд за замовчуванням.
+    private let makeBackendPane: (@MainActor (_ directory: String?, _ backend: BackendKind) -> TerminalPane)?
     private var directoryObserver: AnyCancellable?
 
     init(makePane: @escaping @MainActor (_ directory: String?) -> TerminalPane,
-         makePrivatePane: (@MainActor (_ directory: String?) -> TerminalPane)? = nil) {
+         makePrivatePane: (@MainActor (_ directory: String?) -> TerminalPane)? = nil,
+         makeBackendPane: (@MainActor (_ directory: String?, _ backend: BackendKind) -> TerminalPane)? = nil) {
         self.makePane = makePane
         self.makePrivatePane = makePrivatePane
+        self.makeBackendPane = makeBackendPane
         let tab = WorkspaceTab(pane: makePane(nil))
         tabs = [tab]
         selectedTabID = tab.id
@@ -112,6 +116,18 @@ final class WorkspaceModel: ObservableObject {
     }
 
     var canOpenPrivateTab: Bool { makePrivatePane != nil }
+
+    func canOpenTab(backend: BackendKind) -> Bool { makeBackendPane != nil }
+
+    /// Нова вкладка з обраною оболонкою (ЛР8), напр. zsh поруч із PowerShell.
+    @discardableResult
+    func openTab(backend: BackendKind) -> WorkspaceTab? {
+        guard let makeBackendPane else { return nil }
+        let tab = WorkspaceTab(pane: makeBackendPane(activePane.session.workingDirectory, backend))
+        tabs.insert(tab, at: selectedIndex + 1)
+        select(tabID: tab.id)
+        return tab
+    }
 
     /// Приватна вкладка (ЛР7): та сама панель, але сесія не пише історію.
     @discardableResult
@@ -158,8 +174,16 @@ final class WorkspaceModel: ObservableObject {
     func split() -> TerminalPane? {
         guard canSplit else { return nil }
         // Друга половина приватної вкладки теж приватна.
-        let factory = activePane.session.isPrivate ? (makePrivatePane ?? makePane) : makePane
-        let pane = factory(activePane.session.workingDirectory)
+        // Друга половина вкладки zsh — теж zsh (ЛР8).
+        let source = activePane.session
+        let pane: TerminalPane
+        if source.isPrivate {
+            pane = (makePrivatePane ?? makePane)(source.workingDirectory)
+        } else if let makeBackendPane {
+            pane = makeBackendPane(source.workingDirectory, source.backendKind)
+        } else {
+            pane = makePane(source.workingDirectory)
+        }
         let index = selectedIndex
         tabs[index].panes.append(pane)
         tabs[index].activePaneID = pane.id

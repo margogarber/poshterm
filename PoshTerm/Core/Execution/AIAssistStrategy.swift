@@ -40,7 +40,7 @@ final class AIAssistStrategy: ExecutionStrategy {
     }
 
     func execute(_ request: ExecutionRequest, output: any ExecutionOutput) async -> ExecutionResult {
-        output.write("Запит до локальної моделі \(assistant.modelName)…", isError: false)
+        output.write(L("Запит до локальної моделі %@…", assistant.modelName), isError: false)
         let assistant = self.assistant
         let question = AssistantRequest(task: request.input, workingDirectory: request.workingDirectory)
         let task = Task { try await assistant.suggest(question) }
@@ -51,20 +51,20 @@ final class AIAssistStrategy: ExecutionStrategy {
             var suggestion = try await task.value
             suggestion.command = suggestion.command.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !suggestion.command.isEmpty else {
-                output.write("Модель не запропонувала команду. Спробуйте описати задачу інакше.", isError: true)
+                output.write(L("Модель не запропонувала команду. Спробуйте описати задачу інакше."), isError: true)
                 return ExecutionResult(exitCode: 1)
             }
             // Модель може помилитись з оцінкою — додаємо власну перевірку.
             suggestion.dangerous = suggestion.dangerous || DangerousCommand.check(suggestion.command)
-            output.write("Пропозиція: \(suggestion.command)", isError: false)
+            output.write(L("Пропозиція: %@", suggestion.command), isError: false)
             if !suggestion.explanation.isEmpty { output.write(suggestion.explanation, isError: false) }
             if suggestion.dangerous {
-                output.write("⚠︎ Команда може безповоротно змінити або видалити дані — перевірте її.", isError: true)
+                output.write(L("⚠︎ Команда може безповоротно змінити або видалити дані — перевірте її."), isError: true)
             }
-            output.write("Команду вставлено в рядок вводу: Enter — виконати, Esc — скасувати.", isError: false)
+            output.write(L("Команду вставлено в рядок вводу: Enter — виконати, Esc — скасувати."), isError: false)
             return ExecutionResult(exitCode: 0, suggestion: suggestion)
         } catch is CancellationError {
-            output.write("Запит до AI скасовано.", isError: true)
+            output.write(L("Запит до AI скасовано."), isError: true)
             return ExecutionResult(exitCode: 130)
         } catch {
             output.write(error.localizedDescription, isError: true)

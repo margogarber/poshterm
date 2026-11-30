@@ -12,8 +12,10 @@ struct TerminalWindowView: View {
         _center = StateObject(wrappedValue: CommandCenter(
             workspace: WorkspaceModel(
                 makePane: { directory in environment.makePane(in: directory) },
-                makePrivatePane: { directory in environment.makePane(in: directory, isPrivate: true) }),
-            theme: environment.theme))
+                makePrivatePane: { directory in environment.makePane(in: directory, isPrivate: true) },
+                makeBackendPane: { directory, kind in environment.makePane(in: directory, backend: kind) }),
+            theme: environment.theme,
+            helpCards: environment.helpCards))
     }
 
     var body: some View {
@@ -36,6 +38,8 @@ struct WorkspaceView: View {
     @ObservedObject var workspace: WorkspaceModel
     @ObservedObject var invoker: CommandInvoker
     let databaseWarning: String?
+    /// Мова інтерфейсу (ЛР8): підписи перемальовуються одразу після перемикання.
+    @ObservedObject var language = LanguageStore.shared
 
     @StateObject private var window = WindowReference()
 
@@ -100,9 +104,10 @@ struct WorkspaceView: View {
             CommandButton(center: center, id: "history.undo")
             CommandButton(center: center, id: "history.palette")
             SettingsLink {
-                Label("Налаштування", systemImage: "gearshape")
+                Label(L("Налаштування"), systemImage: "gearshape")
             }
-            .help("Налаштування (⌘,)")
+            .help(L("Налаштування (⌘,)"))
+            .id(language.language)
         }
     }
 
@@ -126,6 +131,7 @@ struct WorkspaceView: View {
 struct CommandButton: View {
     @ObservedObject var center: CommandCenter
     let id: String
+    @ObservedObject var language = LanguageStore.shared
 
     var body: some View {
         if let command = center.command(id: id) {
@@ -136,6 +142,7 @@ struct CommandButton: View {
             }
             .disabled(!command.isEnabled)
             .help(command.shortcut.map { "\(command.title) (\($0.symbol))" } ?? command.title)
+            .id(language.language)
         }
     }
 }
@@ -145,9 +152,10 @@ struct CommandButton: View {
 struct ModePicker: View {
     let center: CommandCenter
     @ObservedObject var dispatcher: CommandDispatcher
+    @ObservedObject var language = LanguageStore.shared
 
     var body: some View {
-        Picker("Режим", selection: Binding(
+        Picker(L("Режим"), selection: Binding(
             get: { dispatcher.mode },
             set: { center.perform(SetExecutionModeCommand($0, dispatcher: dispatcher)) })) {
             ForEach(ExecutionMode.allCases) { mode in
@@ -155,7 +163,9 @@ struct ModePicker: View {
             }
         }
         .pickerStyle(.segmented)
-        .help("Стратегія виконання: Авто — за рядком, або закріплена (⌥⌘1…⌥⌘4)")
+        .help(L("Стратегія виконання: Авто — за рядком, або закріплена (⌥⌘1…⌥⌘4)"))
+        // Сегменти панелі інструментів AppKit кешує — нова мова пересоздає перемикач.
+        .id(language.language)
     }
 }
 
@@ -168,6 +178,7 @@ struct TabBarView: View {
     let center: CommandCenter
     @ObservedObject var workspace: WorkspaceModel
     let palette: SyntaxPalette
+    @ObservedObject var language = LanguageStore.shared
 
     var body: some View {
         HStack(spacing: 4) {
@@ -190,7 +201,7 @@ struct TabBarView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color(nsColor: palette.dimmed))
-            .help("Нова вкладка (⌘T)")
+            .help(L("Нова вкладка (⌘T)"))
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 6)
@@ -208,6 +219,7 @@ struct TabChip: View {
     let palette: SyntaxPalette
     let onSelect: () -> Void
     let onClose: () -> Void
+    @ObservedObject var language = LanguageStore.shared
 
     private var folder: String {
         let path = session.displayDirectory
@@ -235,7 +247,7 @@ struct TabChip: View {
                     Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
                 }
                 .buttonStyle(.plain)
-                .help("Закрити вкладку (можна скасувати ⌥⌘Z)")
+                .help(L("Закрити вкладку (можна скасувати ⌥⌘Z)"))
             }
         }
         .font(Font(palette.smallFont as CTFont))
@@ -248,7 +260,7 @@ struct TabChip: View {
             .stroke(Color(nsColor: palette.dimmed).opacity(isSelected ? 0.5 : 0), lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
-        .help("\(session.displayDirectory) · \(session.backendKind.title)\(session.isPrivate ? " · приватна" : "") · ⇧⌘[ ⇧⌘] — перемикання")
+        .help("\(session.displayDirectory) · \(session.backendKind.title)\(session.isPrivate ? L(" · приватна") : "") · ⇧⌘[ ⇧⌘] — " + L("перемикання"))
     }
 }
 
@@ -264,6 +276,7 @@ struct TerminalPaneView: View {
     @ObservedObject var session: TerminalSession
     let isActive: Bool
     let isSplit: Bool
+    @ObservedObject var language = LanguageStore.shared
 
     @State private var historyItems: [String] = []
     @State private var historyIndex: Int?
@@ -274,12 +287,14 @@ struct TerminalPaneView: View {
             if isSplit {
                 paneHeader(palette)
             }
-            OutputView(blocks: session.blocks, palette: palette, revision: theme.revision)
+            OutputView(blocks: session.blocks, palette: palette, revision: theme.revision, language: language.language)
             Rectangle()
                 .fill(Color(nsColor: palette.dimmed).opacity(0.35))
                 .frame(height: 1)
             if let suggestion = dispatcher.suggestion {
                 suggestionBar(suggestion, palette: palette)
+            } else if let danger = SyntaxHighlighter.analyze(pane.input, dialect: session.dialect).dangerousCommand {
+                dangerBar(danger)
             }
             promptBar(palette)
         }
@@ -306,7 +321,7 @@ struct TerminalPaneView: View {
 
     private func paneHeader(_ palette: SyntaxPalette) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "terminal")
+            Image(systemName: session.backendKind == .zsh ? "apple.terminal" : "terminal")
             Text(session.prompt).lineLimit(1).truncationMode(.head)
             Spacer()
             Button {
@@ -315,7 +330,7 @@ struct TerminalPaneView: View {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.plain)
-            .help("Закрити панель (⇧⌘W)")
+            .help(L("Закрити панель (⇧⌘W)"))
         }
         .font(Font(palette.smallFont as CTFont))
         .foregroundStyle(Color(nsColor: isActive ? palette.foreground : palette.dimmed))
@@ -328,8 +343,10 @@ struct TerminalPaneView: View {
 
     // MARK: - Рядок вводу
 
-    /// Стратегія, яку диспетчер обере для поточного тексту (пропозиція AI — завжди PowerShell).
+    /// Стратегія, яку диспетчер обере для поточного тексту (пропозиція AI — завжди оболонка).
+    /// «:theme dark» — вбудована команда (ЛР8), її виконає інтерпретатор, а не диспетчер.
     private var pendingKind: ExecutionKind {
+        if DirectiveParser.isDirective(pane.input) { return .directive }
         if forcedKind(for: pane.input) != nil { return .powershell }
         return dispatcher.strategy(for: pane.input).kind
     }
@@ -340,13 +357,13 @@ struct TerminalPaneView: View {
         let limit = isSplit ? 24 : 40
         guard directory.count > limit else { return session.prompt }
         let parts = directory.split(separator: "/")
-        return "PS …/" + parts.suffix(isSplit ? 1 : 2).joined(separator: "/") + ">"
+        return session.dialect.prompt("…/" + parts.suffix(isSplit ? 1 : 2).joined(separator: "/"))
     }
 
     private func promptBar(_ palette: SyntaxPalette) -> some View {
         HStack(spacing: 8) {
             BackendMenu(center: center, pane: pane, session: session, palette: palette)
-            StrategyBadge(kind: dispatcher.activeKind ?? pendingKind, palette: palette)
+            StrategyBadge(kind: dispatcher.activeKind ?? pendingKind, palette: palette, dialect: session.dialect)
             Text(shortPrompt)
                 .font(Font(palette.boldFont as CTFont))
                 .foregroundStyle(Color(nsColor: palette.dimmed))
@@ -363,15 +380,19 @@ struct TerminalPaneView: View {
                         onSubmit: submit,
                         onHistory: navigateHistory,
                         onEscape: { pane.input = ""; historyIndex = nil; dispatcher.dismissSuggestion() },
-                        onFocus: { center.workspace.activate(pane) })
+                        onFocus: { center.workspace.activate(pane) },
+                        colorize: { [dialect = session.dialect] text in
+                            // ЛР8: рядок вводу підсвічується тим самим інтерпретатором, що й вивід.
+                            SyntaxHighlighter.colors(for: text, palette: palette, dialect: dialect)
+                        })
             if session.isBusy {
                 ProgressView().controlSize(.small)
             }
             if session.state == .running {
-                Button("Зупинити", systemImage: "stop.fill") {
+                Button(L("Зупинити"), systemImage: "stop.fill") {
                     center.perform(InterruptCommand(dispatcher: dispatcher))
                 }
-                .help("Перервати (⌃C)")
+                .help(L("Перервати (⌃C)"))
             }
         }
         .padding(.horizontal, OutputView.inset)
@@ -382,7 +403,7 @@ struct TerminalPaneView: View {
     private func suggestionBar(_ suggestion: CommandSuggestion, palette: SyntaxPalette) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if suggestion.dangerous {
-                Label("Ця команда може безповоротно видалити або змінити дані. Перевірте її перед Enter.",
+                Label(L("Ця команда може безповоротно видалити або змінити дані. Перевірте її перед Enter."),
                       systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(.black)
@@ -392,9 +413,9 @@ struct TerminalPaneView: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "sparkles")
-                Text(suggestion.explanation.isEmpty ? "Пропозиція AI-помічника" : suggestion.explanation)
+                Text(suggestion.explanation.isEmpty ? L("Пропозиція AI-помічника") : suggestion.explanation)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text("↩ виконати · Esc скасувати")
+                Text(L("↩ виконати · Esc скасувати"))
                     .foregroundStyle(Color(nsColor: palette.dimmed))
             }
             .font(Font(palette.smallFont as CTFont))
@@ -405,19 +426,33 @@ struct TerminalPaneView: View {
     }
 
     private var placeholder: String {
+        let shell = session.dialect.title
         switch session.state {
-        case .starting: return session.backendKind == .demo ? "запуск демо-сесії…" : "запуск PowerShell…"
-        case .running: return "виконується… (⌃C — зупинити)"
-        case .failed(let message): return "\(message) · ./файл і ?? AI працюють"
+        case .starting: return session.backendKind == .demo ? L("запуск демо-сесії…") : L("запуск %@…", shell)
+        case .running: return L("виконується… (⌃C — зупинити)")
+        case .failed(let message): return message + L(" · ./файл і ?? AI працюють")
         case .idle:
-            if isSplit { return "команда · ⇧⌘P — усі дії" }
+            if isSplit { return L("команда · :help · ⇧⌘P — усі дії") }
             switch dispatcher.mode {
-            case .auto: return "команда PowerShell · ./файл · ?? опис — AI · ⇧⌘P — палітра команд"
-            case .powershell: return "команда PowerShell · ↑↓ історія · ⌘R — повторити останню"
-            case .executable: return "шлях до файлу й аргументи, напр. ./build.sh --release"
-            case .ai: return "опишіть словами, що зробити, — AI запропонує команду"
+            case .auto: return L("команда %@ · ./файл · ?? опис — AI · :help — вбудовані команди", shell)
+            case .powershell: return L("команда %@ · ↑↓ історія · ⌘R — повторити останню", shell)
+            case .executable: return L("шлях до файлу й аргументи, напр. ./build.sh --release")
+            case .ai: return L("опишіть словами, що зробити, — AI запропонує команду")
             }
         }
+    }
+
+    /// ЛР8: інтерпретатор знайшов у рядку вводу небезпечну команду — попереджаємо ще до Enter.
+    private func dangerBar(_ usage: CommandUsage) -> some View {
+        Label(L("«%@» може безповоротно видалити дані або змінити систему — перевірте команду перед Enter.", usage.name),
+              systemImage: "exclamationmark.triangle.fill")
+            .font(.callout)
+            .foregroundStyle(.black)
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.yellow, in: RoundedRectangle(cornerRadius: 6))
+            .padding(.horizontal, OutputView.inset)
+            .padding(.top, 8)
     }
 
     // MARK: - Дії
@@ -466,10 +501,11 @@ struct BackendMenu: View {
     let pane: TerminalPane
     @ObservedObject var session: TerminalSession
     let palette: SyntaxPalette
+    @ObservedObject var language = LanguageStore.shared
 
     var body: some View {
         Menu {
-            Section("Де виконуються команди") {
+            Section(L("Де виконуються команди")) {
                 ForEach(BackendKind.allCases) { kind in
                     Button {
                         center.perform(SwitchBackendCommand(kind, pane: pane))
@@ -481,7 +517,7 @@ struct BackendMenu: View {
                 }
             }
             if session.isPrivate {
-                Text("Приватна сесія — без історії")
+                Text(L("Приватна сесія — без історії"))
             }
         } label: {
             Image(systemName: session.isPrivate ? "eye.slash" : session.backendKind.symbol)
@@ -491,7 +527,7 @@ struct BackendMenu: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Бекенд: \(session.backendKind.title) — \(session.backendDetail)")
+        .help(L("Бекенд: %@", session.backendKind.title) + " — " + session.backendDetail)
     }
 }
 
@@ -499,9 +535,13 @@ struct BackendMenu: View {
 struct StrategyBadge: View {
     let kind: ExecutionKind
     let palette: SyntaxPalette
+    /// Мова оболонки (ЛР8): для стратегії «оболонка» на значку — PowerShell або zsh.
+    var dialect: ShellDialect = .powershell
+
+    private var title: String { kind == .powershell ? dialect.title : kind.shortTitle }
 
     var body: some View {
-        Label(kind.shortTitle, systemImage: kind.symbol)
+        Label(title, systemImage: kind.symbol)
             .font(Font(palette.smallFont as CTFont))
             .foregroundStyle(color)
             .padding(.horizontal, 6)
@@ -509,7 +549,7 @@ struct StrategyBadge: View {
             .background(color.opacity(0.15), in: Capsule())
             .lineLimit(1)
             .fixedSize()
-            .help("Стратегія виконання: \(kind.title)")
+            .help(L("Стратегія виконання: %@", kind == .powershell ? dialect.title : kind.title))
     }
 
     private var color: Color {
@@ -517,6 +557,7 @@ struct StrategyBadge: View {
         case .powershell: return Color(nsColor: palette.dimmed)
         case .executable: return Color(nsColor: palette.success)
         case .ai: return .purple
+        case .directive: return .orange
         }
     }
 }

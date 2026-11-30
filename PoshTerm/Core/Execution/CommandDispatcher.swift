@@ -42,6 +42,8 @@ final class CommandDispatcher: ObservableObject {
         case .powershell: return powershell
         case .executable: return executable
         case .ai: return assistant
+        // Вбудовані команди ЛР8 виконує інтерпретатор ще до диспетчера; сюди вони не потрапляють.
+        case .directive: return powershell
         }
     }
 

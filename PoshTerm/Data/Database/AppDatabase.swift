@@ -43,6 +43,13 @@ final class AppDatabase: Sendable {
             try Self.seed(db)
         }
 
+        // ЛР8: картки довідки для команд zsh (вкладка «Термінал macOS», :help ls).
+        migrator.registerMigration("v2_zsh_help_cards") { db in
+            for var card in Self.zshCards {
+                try card.insert(db)
+            }
+        }
+
         return migrator
     }
 
@@ -89,6 +96,24 @@ final class AppDatabase: Sendable {
     // MARK: - Початкові дані
 
     /// Профіль «Dark» за замовчуванням і кілька карток довідки для новачків.
+    static let zshCards = [
+        HelpCard(commandName: "ls",
+                 summaryUk: "Показує вміст папки (zsh). -l — докладно, -a — разом з прихованими файлами.",
+                 examples: ["ls", "ls -la ~/Documents", "ls *.pdf"]),
+        HelpCard(commandName: "cd",
+                 summaryUk: "Переходить в іншу папку. cd без аргументів — домашня папка, cd - — попередня.",
+                 examples: ["cd ~/Desktop", "cd ..", "cd -"]),
+        HelpCard(commandName: "rm",
+                 summaryUk: "Видаляє файли без кошика. -r — папки з умістом, -f — без запитань. Обережно!",
+                 examples: ["rm old.txt", "rm -i *.log", "rm -r build"]),
+        HelpCard(commandName: "grep",
+                 summaryUk: "Шукає рядки з текстом у файлах або у виводі іншої команди.",
+                 examples: ["grep -i todo notes.txt", "ls | grep pdf", "grep -rn \"TODO\" ."]),
+        HelpCard(commandName: "find",
+                 summaryUk: "Шукає файли за іменем, розміром чи датою в усіх вкладених папках.",
+                 examples: ["find . -name \"*.pdf\"", "find ~/Downloads -size +100M"]),
+    ]
+
     private static func seed(_ db: Database) throws {
         var dark = Profile(name: "Dark", isDefault: true)
         try dark.insert(db)

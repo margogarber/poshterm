@@ -1,77 +1,97 @@
 import AppKit
 
-/// Спрощене підсвічування PowerShell регулярними виразами (етап лаби 3).
-/// У лабі 8 його замінять лексер і дерево виразів (шаблон Interpreter).
+/// Результат інтерпретації рядка: дерево, кольорові ділянки та знайдені команди.
+struct SyntaxAnalysis {
+    let dialect: ShellDialect
+    let tree: ScriptExpression
+    let spans: [SyntaxHighlighter.Span]
+    let commands: [CommandUsage]
+    let hasUnclosedGroup: Bool
+
+    /// Перша команда рядка — для довідки (:help, бічна панель).
+    var firstCommand: CommandUsage? { commands.first }
+
+    /// Команда, що може безповоротно видалити дані чи змінити систему (жовта плашка в рядку вводу).
+    var dangerousCommand: CommandUsage? {
+        commands.first { DangerRules.isDangerous($0) }
+    }
+}
+
+/// Клієнт патерну «Інтерпретатор» (ЛР8): розбирає рядок і запускає інтерпретацію дерева.
 ///
-/// Правила застосовуються по черзі, і пізніше правило перекриває попереднє:
-/// так рядок у лапках «перемагає» командлет усередині нього, а коментар — усе інше.
+/// До ЛР8 тут були регулярні вирази, які фарбували, наприклад, усі слова вигляду Verb-Noun —
+/// навіть у ролі аргументу. Тепер колір залежить від місця слова в граматиці: `ls` на початку
+/// команди — ім'я команди, а `ls` після `Get-Help` — звичайний аргумент.
 enum SyntaxHighlighter {
     struct Span: Equatable {
         var range: NSRange
         var kind: TokenKind
     }
 
-    private struct Rule {
-        let kind: TokenKind
-        let regex: NSRegularExpression
-        let group: Int
-    }
-
-    nonisolated(unsafe) private static let rules: [Rule] = [
-        // Verb-Noun: Get-ChildItem, Where-Object
-        rule(.cmdlet, #"\b[A-Za-z]+-[A-Za-z][A-Za-z0-9]*\b"#),
-        // перше слово команди: на початку рядка або після | ; { (  — аліаси, git, ./script.sh
-        rule(.cmdlet, #"(?:^|[|;{(])\s*([A-Za-z_.~/][\w.~/-]*)"#, group: 1),
-        rule(.keyword, #"(?<![\w-])(?:if|elseif|else|foreach|for|while|do|until|switch|function|filter|param|return|break|continue|try|catch|finally|throw|begin|process|end|in)(?![\w-])"#,
-             caseInsensitive: true),
-        rule(.number, #"(?<![\w$.-])\d+(?:\.\d+)?(?:KB|MB|GB|TB|PB)?(?![\w.])"#, caseInsensitive: true),
-        rule(.parameter, #"(?<=\s)-[A-Za-z][\w]*"#),
-        rule(.operator, #"\||(?<![\w-])-(?:eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|and|or|not|replace|split|join)(?![\w-])|(?<=\s)(?:=|\+|\*|/|%|>|>>|2>)(?=\s)"#,
-             caseInsensitive: true),
-        rule(.variable, #"\$(?:\{[^}]*\}|[\w:?^]+)"#),
-        rule(.string, #""(?:[^"`]|`.)*"|'(?:[^']|'')*'"#),
-        rule(.comment, #"#.*$"#),
-    ]
-
-    private static func rule(_ kind: TokenKind, _ pattern: String, group: Int = 0,
-                             caseInsensitive: Bool = false) -> Rule {
-        var options: NSRegularExpression.Options = [.anchorsMatchLines]
-        if caseInsensitive { options.insert(.caseInsensitive) }
-        // Шаблони сталі й перевірені тестами, тому try! тут безпечний.
-        return Rule(kind: kind, regex: try! NSRegularExpression(pattern: pattern, options: options), group: group)
+    static func analyze(_ text: String, dialect: ShellDialect = .powershell) -> SyntaxAnalysis {
+        let tree = SyntaxParser.parse(text, dialect: dialect)
+        let context = HighlightContext(dialect: dialect)
+        tree.interpret(context)
+        return SyntaxAnalysis(dialect: dialect, tree: tree, spans: context.spans,
+                              commands: context.commands, hasUnclosedGroup: context.hasUnclosedGroup)
     }
 
     /// Неперетинні ділянки тексту з типом токена (індекси — UTF-16, як у NSString).
-    static func spans(in text: String) -> [Span] {
-        let length = (text as NSString).length
-        guard length > 0 else { return [] }
-        var kinds = [TokenKind?](repeating: nil, count: length)
-        let whole = NSRange(location: 0, length: length)
-        for rule in rules {
-            for match in rule.regex.matches(in: text, range: whole) {
-                let range = match.range(at: rule.group)
-                guard range.location != NSNotFound, range.length > 0 else { continue }
-                for index in range.location..<NSMaxRange(range) { kinds[index] = rule.kind }
-            }
-        }
-
-        var spans: [Span] = []
-        var start = 0
-        while start < length {
-            guard let kind = kinds[start] else { start += 1; continue }
-            var end = start + 1
-            while end < length, kinds[end] == kind { end += 1 }
-            spans.append(Span(range: NSRange(location: start, length: end - start), kind: kind))
-            start = end
-        }
-        return spans
+    static func spans(in text: String, dialect: ShellDialect = .powershell) -> [Span] {
+        analyze(text, dialect: dialect).spans
     }
 
-    static func highlight(_ text: String, palette: SyntaxPalette) -> NSMutableAttributedString {
+    static func highlight(_ text: String, palette: SyntaxPalette,
+                          dialect: ShellDialect = .powershell) -> NSMutableAttributedString {
         let result = NSMutableAttributedString(string: text, attributes: palette.attributes(for: nil))
-        for span in spans(in: text) {
+        let length = result.length
+        for span in spans(in: text, dialect: dialect) where NSMaxRange(span.range) <= length {
             result.addAttributes(palette.attributes(for: span.kind), range: span.range)
         }
         return result
+    }
+
+    /// Лише кольори (без шрифту) — для тимчасових атрибутів рядка вводу.
+    static func colors(for text: String, palette: SyntaxPalette,
+                       dialect: ShellDialect) -> [(range: NSRange, color: NSColor)] {
+        spans(in: text, dialect: dialect).compactMap { span in
+            palette.styles[span.kind].map { (range: span.range, color: $0.color) }
+        }
+    }
+}
+
+/// Правила «небезпечних» команд над результатом інтерпретації — те саме дерево, інше використання.
+/// На відміну від регулярного виразу, `rm` тут — саме ім'я команди, а не слово в рядку чи коментарі.
+enum DangerRules {
+    static let removers: Set<String> = ["remove-item", "rm", "del", "ri", "rmdir", "rd", "erase", "srm"]
+    static let alwaysDangerous: Set<String> = [
+        "sudo", "doas", "format-volume", "clear-disk", "stop-computer", "restart-computer",
+        "shutdown", "reboot", "halt", "mkfs", "dd",
+    ]
+
+    static func isDangerous(_ usage: CommandUsage) -> Bool {
+        let name = (usage.name as NSString).lastPathComponent.lowercased()
+        if alwaysDangerous.contains(name) { return true }
+        if removers.contains(name) { return usage.parameters.contains(where: isRecursiveOrForce) }
+        if name == "chmod" || name == "chown" { return usage.parameters.contains { $0 == "-R" } }
+        if name == "diskutil", let action = usage.arguments.first?.lowercased() {
+            return action.hasPrefix("erase") || action.hasPrefix("zero") || action.hasPrefix("partition")
+        }
+        return false
+    }
+
+    /// -Recurse / -Force (PowerShell, можна скорочувати: -rec, -fo) або -r -R -f -rf (Unix).
+    static func isRecursiveOrForce(_ parameter: String) -> Bool {
+        if parameter.hasPrefix("--") {
+            return ["--recursive", "--force"].contains(parameter.lowercased())
+        }
+        let flags = parameter.dropFirst()
+        let lower = flags.lowercased()
+        if lower.count >= 2, "recurse".hasPrefix(lower) || "force".hasPrefix(lower) { return true }
+        // Короткі прапорці Unix: -r, -rf, -Rf
+        if flags.count <= 3, flags.allSatisfy(\.isLetter) {
+            return flags.contains { $0 == "r" || $0 == "R" || $0 == "f" }
+        }
+        return false
     }
 }

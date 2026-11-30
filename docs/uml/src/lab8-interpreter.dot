@@ -1,0 +1,38 @@
+digraph G { graph [fontname="DejaVu Sans", rankdir=TB, nodesep=0.35, ranksep=0.65, dpi=200, pad=0.2, newrank=true];
+node [shape=plain, fontname="DejaVu Sans", fontsize=11]; edge [fontname="DejaVu Sans", fontsize=9, color="#333333"];
+client [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EAF7EE" CELLPADDING="4"><FONT POINT-SIZE="9">«Client»</FONT><BR/><B>SyntaxHighlighter</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ analyze(text, dialect): SyntaxAnalysis<BR/>+ highlight(text, palette, dialect)<BR/>+ colors(for:palette:dialect:)<BR/>використовують: OutputRenderer,<BR/>PromptField (рядок вводу), SettingsView</TD></TR></TABLE>>];
+parser [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#F2F2F2" CELLPADDING="4"><FONT POINT-SIZE="9">«Parser»</FONT><BR/><B>SyntaxParser</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- lexemes: [Lexeme]<BR/>- position: Int</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ parse(text, dialect): ScriptExpression<BR/>- parseScript / parsePipeline<BR/>- parseCommand<BR/>+ terminal(for: Lexeme)</TD></TR></TABLE>>];
+lexer [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«protocol»</FONT><BR/><B>ShellLexer</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ tokenize(text): [Lexeme]</TD></TR></TABLE>>];
+pslex [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFF4D6" CELLPADDING="4"><FONT POINT-SIZE="9">«Lexer»</FONT><BR/><B>PowerShellLexer</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">keywords, wordOperators (-gt, -like)</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">$var, -Param, 10MB, &lt;# #&gt;</TD></TR></TABLE>>];
+zshlex [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFF4D6" CELLPADDING="4"><FONT POINT-SIZE="9">«Lexer · ЛР8 zsh»</FONT><BR/><B>ZshLexer</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">keywords (then, fi, done)</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">$HOME, -la, NAME=value, 2&gt;&amp;1</TD></TR></TABLE>>];
+ctx [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Context»</FONT><BR/><B>HighlightContext</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ dialect: ShellDialect<BR/>+ spans: [Span]<BR/>+ commands: [CommandUsage]<BR/>+ hasUnclosedGroup</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ mark(range, as: TokenKind)<BR/>+ beginCommand(named:) / endCommand()<BR/>+ recordParameter / recordArgument<BR/>+ enterGroup / leaveGroup</TD></TR></TABLE>>];
+expr [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«protocol · AbstractExpression»</FONT><BR/><B>SyntaxExpression</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ interpret(_ context: HighlightContext)</TD></TR></TABLE>>];
+script [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFF4D6" CELLPADDING="4"><FONT POINT-SIZE="9">«NonterminalExpression»</FONT><BR/><B>ScriptExpression</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">statements: [SyntaxExpression]</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">Pipeline (; Pipeline)*</TD></TR></TABLE>>];
+pipe [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFF4D6" CELLPADDING="4"><FONT POINT-SIZE="9">«NonterminalExpression»</FONT><BR/><B>PipelineExpression</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">commands: [CommandExpression]<BR/>pipes: [OperatorExpression]</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">Command ('|' Command)*</TD></TR></TABLE>>];
+cmd [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFF4D6" CELLPADDING="4"><FONT POINT-SIZE="9">«NonterminalExpression»</FONT><BR/><B>CommandExpression</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">name: CommandNameExpression?<BR/>elements: [SyntaxExpression]</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">Name? Element*</TD></TR></TABLE>>];
+group [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFF4D6" CELLPADDING="4"><FONT POINT-SIZE="9">«NonterminalExpression»</FONT><BR/><B>GroupExpression</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">open, close: Lexeme<BR/>body: ScriptExpression</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">( Script ) | { Script }</TD></TR></TABLE>>];
+terms [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFF4D6" CELLPADDING="4"><FONT POINT-SIZE="9">«TerminalExpression ×8»</FONT><BR/><B>Листки дерева</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">CommandNameExpression → cmdlet<BR/>ParameterExpression → parameter<BR/>VariableExpression → variable<BR/>LiteralExpression → string / number<BR/>OperatorExpression → operator<BR/>KeywordExpression → keyword<BR/>CommentExpression → comment<BR/>ArgumentExpression → без кольору</TD></TR></TABLE>>];
+danger [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#F2F2F2" CELLPADDING="4"><FONT POINT-SIZE="9">«Друге використання дерева»</FONT><BR/><B>DangerRules</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ isDangerous(CommandUsage): Bool<BR/>Remove-Item -Recurse, rm -rf, sudo</TD></TR></TABLE>>];
+client -> parser [arrowhead=vee, label=" 1. parse"];
+client -> ctx [arrowhead=vee, label=" 2. створює"];
+client -> expr [arrowhead=vee, style=dashed, label=" 3. interpret(context)"];
+parser -> lexer [arrowhead=vee, label=" лексеми"];
+lexer -> pslex [dir=back, arrowtail=onormal, style=dashed];
+lexer -> zshlex [dir=back, arrowtail=onormal, style=dashed];
+parser -> script [arrowhead=vee, style=dashed, label=" будує дерево"];
+expr -> script [dir=back, arrowtail=onormal, style=dashed];
+expr -> pipe [dir=back, arrowtail=onormal, style=dashed];
+expr -> cmd [dir=back, arrowtail=onormal, style=dashed];
+expr -> group [dir=back, arrowtail=onormal, style=dashed];
+expr -> terms [dir=back, arrowtail=onormal, style=dashed];
+script -> pipe [arrowtail=diamond, dir=back, label=" *"];
+pipe -> cmd [arrowtail=diamond, dir=back, label=" 1..*"];
+cmd -> terms [arrowtail=diamond, dir=back, label=" *"];
+cmd -> group [arrowtail=diamond, dir=back, label=" *"];
+group -> script [arrowhead=vee, style=bold, color="#C0392B", fontcolor="#C0392B", label=" рекурсія"];
+ctx -> danger [arrowhead=vee, style=dotted, label=" commands"];
+{rank=same; client; ctx;}
+{rank=same; parser; expr;}
+{rank=same; lexer; script;}
+{rank=same; pslex; zshlex; pipe; danger;}
+}
