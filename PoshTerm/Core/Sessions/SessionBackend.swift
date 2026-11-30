@@ -15,11 +15,14 @@ import Foundation
 
 /// Різновид бекенду — для меню перемикання і фабрики в `AppEnvironment`.
 /// `zsh` (ЛР8) — звичайна оболонка macOS; додана в кінець, щоб гарячі клавіші ЛР7 (⌃⌥1…⌃⌥3) не змінилися.
+/// `remote`, `remoteZsh` (ЛР9) — сесія на сервері poshterm-server (⌃⌥5, ⌃⌥6).
 enum BackendKind: String, CaseIterable, Identifiable, Sendable {
     case local
     case sandbox
     case demo
     case zsh
+    case remote
+    case remoteZsh
 
     var id: String { rawValue }
 
@@ -29,6 +32,8 @@ enum BackendKind: String, CaseIterable, Identifiable, Sendable {
         case .sandbox: return L("Пісочниця")
         case .demo: return L("Демо без pwsh")
         case .zsh: return L("zsh (Термінал macOS)")
+        case .remote: return L("Сервер · PowerShell")
+        case .remoteZsh: return L("Сервер · zsh")
         }
     }
 
@@ -38,11 +43,37 @@ enum BackendKind: String, CaseIterable, Identifiable, Sendable {
         case .sandbox: return "shippingbox"
         case .demo: return "theatermasks"
         case .zsh: return "apple.terminal"
+        case .remote, .remoteZsh: return "server.rack"
         }
     }
 
     /// Мова команд цього бекенду (лексер ЛР8 і вигляд промпту).
-    var dialect: ShellDialect { self == .zsh ? .zsh : .powershell }
+    var dialect: ShellDialect { self == .zsh || self == .remoteZsh ? .zsh : .powershell }
+
+    /// Команди виконуються на сервері (ЛР9).
+    var isRemote: Bool { self == .remote || self == .remoteZsh }
+
+    /// Той самий «де виконувати», але інша оболонка — для перемикача PowerShell / zsh угорі вікна.
+    /// Пісочниця й демо бувають лише з PowerShell, тож zsh для них — локальний zsh.
+    func switching(to dialect: ShellDialect, powerShellFallback: BackendKind = .local) -> BackendKind {
+        guard dialect != self.dialect else { return self }
+        switch (self, dialect) {
+        case (.remote, .zsh): return .remoteZsh
+        case (.remoteZsh, .powershell): return .remote
+        case (_, .zsh): return .zsh
+        default: return powerShellFallback
+        }
+    }
+
+    /// Та сама оболонка, але на сервері (`true`) або на цьому Mac (`false`).
+    func moving(toServer: Bool, powerShellFallback: BackendKind = .local) -> BackendKind {
+        switch (dialect, toServer) {
+        case (.powershell, true): return .remote
+        case (.zsh, true): return .remoteZsh
+        case (.powershell, false): return isRemote ? powerShellFallback : self
+        case (.zsh, false): return .zsh
+        }
+    }
 
     /// Пояснення для підказки в меню.
     var summary: String {
@@ -51,6 +82,8 @@ enum BackendKind: String, CaseIterable, Identifiable, Sendable {
         case .sandbox: return L("pwsh у тимчасовій папці з навчальними файлами; папка видаляється після закриття")
         case .demo: return L("імітація кількох команд без PowerShell — для демонстрації і тестів")
         case .zsh: return L("звичайна оболонка macOS /bin/zsh, як у Terminal.app")
+        case .remote: return L("PowerShell на сервері poshterm-server (TCP); довга команда не зупиняється при закритті вкладки")
+        case .remoteZsh: return L("zsh на сервері poshterm-server (TCP); довга команда не зупиняється при закритті вкладки")
         }
     }
 }
@@ -64,6 +97,9 @@ enum BackendEvent: Equatable, Sendable {
     case output(String, isError: Bool)
     /// Бекенд несподівано зупинився (процес завершився). `duringStartup` — ще до `ready`.
     case terminated(status: Int32, duringStartup: Bool)
+    /// Бекенд недоступний і сам не відновиться (ЛР9: сервер не запущено, з'єднання втрачено).
+    /// Сесія не перезапускає його в циклі — повторне підключення буде з наступною командою.
+    case unavailable(String)
 }
 
 /// Результат однієї команди.

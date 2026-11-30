@@ -15,6 +15,8 @@ final class CommandCenter: ObservableObject {
     /// Картки довідки для `:help` (ЛР8); у тестах — `nil`.
     let helpCards: (any HelpCardRepository)?
     @Published var showsPalette = false
+    /// Вікно «Сесії сервера» (ЛР9).
+    @Published var showsServerSessions = false
 
     private var subscriptions: Set<AnyCancellable> = []
     private var paneSubscriptions: Set<AnyCancellable> = []
@@ -69,6 +71,7 @@ final class CommandCenter: ObservableObject {
         list += ExecutionMode.allCases.map { SetExecutionModeCommand($0, dispatcher: pane.dispatcher) }
         if pane.makeBackend != nil {
             list += BackendKind.allCases.map { SwitchBackendCommand($0, pane: pane) }
+            list += [AttachServerSessionCommand(selector: nil, pane: pane), ShowServerSessionsCommand(center: self)]
         }
         list += [
             RerunFromHistoryCommand(pane: pane, invoker: invoker),

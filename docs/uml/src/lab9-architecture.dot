@@ -1,0 +1,45 @@
+digraph G { graph [fontname="DejaVu Sans", rankdir=TB, nodesep=0.35, ranksep=0.6, dpi=200, pad=0.2, compound=true, newrank=true];
+node [shape=plain, fontname="DejaVu Sans", fontsize=11]; edge [fontname="DejaVu Sans", fontsize=9, color="#333333"];
+subgraph cluster_client { label=<<B>Клієнтська частина — PoshTerm.app</B>>; fontsize=13; style="rounded"; color="#2E7D32";
+session [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EAF7EE" CELLPADDING="4"><FONT POINT-SIZE="9">«Abstraction · ЛР7»</FONT><BR/><B>TerminalSession</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- backend: SessionBackend<BR/>+ blocks, state, workingDirectory</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ runInPwsh(command) async<BR/>+ switchBackend(to:)<BR/>- reconnect() — ЛР9</TD></TR></TABLE>>];
+backend [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«protocol · Implementor»</FONT><BR/><B>SessionBackend</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ start(in:)<BR/>+ run(command) async → CommandOutcome<BR/>+ interrupt() / stop()<BR/>+ onEvent: (BackendEvent) → Void</TD></TR></TABLE>>];
+local [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#F2F2F2" CELLPADDING="4"><FONT POINT-SIZE="9">«ConcreteImplementor»</FONT><BR/><B>LocalPwshBackend, LocalZshBackend, SandboxPwshBackend, DemoBackend</B></TD></TR></TABLE>>];
+remote [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFF4D6" CELLPADDING="4"><FONT POINT-SIZE="9">«ConcreteImplementor · ЛР9»</FONT><BR/><B>RemoteServerBackend</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- mode: open(shell) | attach(id?)<BR/>- remote: RemoteSessionInfo?<BR/>- pendingCommand: UUID?</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ run(command): runCommand → чекає commandFinished<BR/>+ stop(): closeSession або від'єднання<BR/>- receive(ServerMessage)</TD></TR></TABLE>>];
+conn [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FFF4D6" CELLPADDING="4"><FONT POINT-SIZE="9">«Client»</FONT><BR/><B>ServerConnection</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- connection: NWConnection<BR/>- decoder: FrameDecoder<BR/>+ host, port (налаштування)</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ open() / send(ClientMessage) / close()<BR/>+ onMessage, onClose<BR/>+ static sessions(), closeSession(id)</TD></TR></TABLE>>];
+ui [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EAF7EE" CELLPADDING="4"><FONT POINT-SIZE="9">«View · ЛР9»</FONT><BR/><B>ShellPicker, LocationMenu, ServerSessionsView</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">PowerShell | Термінал угорі вікна<BR/>Цей Mac / Сервер, список сесій</TD></TR></TABLE>>];
+attach [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EAF7EE" CELLPADDING="4"><FONT POINT-SIZE="9">«Command · ЛР5»</FONT><BR/><B>AttachServerSessionCommand</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ execute() / undo()<BR/>:attach [id]</TD></TR></TABLE>>];
+}
+subgraph cluster_shared { label=<<B>Загальна частина (middleware) — PoshTermShared</B>>; fontsize=13; style="rounded"; color="#1F5FA8";
+cmsg [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«enum, Codable»</FONT><BR/><B>ClientMessage</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">hello, openSession(shell, directory)<BR/>attachSession(selector?)<BR/>runCommand(sessionID, commandID, text)<BR/>interrupt, closeSession, listSessions</TD></TR></TABLE>>];
+smsg [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«enum, Codable»</FONT><BR/><B>ServerMessage</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">welcome, sessionOpened(info)<BR/>sessionAttached(info, backlog)<BR/>output(sessionID, chunk)<BR/>commandFinished(…, exitCode, directory)<BR/>sessionClosed, sessions, failure</TD></TR></TABLE>>];
+info [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«struct»</FONT><BR/><B>RemoteSessionInfo / OutputChunk</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">id, shell, directory, isBusy, clients<BR/>text, isError</TD></TR></TABLE>>];
+codec [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#EEF4FB" CELLPADDING="4"><FONT POINT-SIZE="9">«Middleware»</FONT><BR/><B>MessageCodec + FrameDecoder</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ frame(message): 4 байти довжини + JSON<BR/>+ append(bytes) → [повні кадри]</TD></TR></TABLE>>];
+}
+subgraph cluster_server { label=<<B>Серверна частина — poshterm-server</B>>; fontsize=13; style="rounded"; color="#C0392B";
+srv [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Server»</FONT><BR/><B>SessionServer</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- listener: NWListener (127.0.0.1:7878)<BR/>- clients: [Int: ClientConnection]</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ start() / stop()<BR/>- accept(NWConnection)<BR/>- reap() раз на хвилину</TD></TR></TABLE>>];
+cc [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Server»</FONT><BR/><B>ClientConnection</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- connection: NWConnection<BR/>- decoder: FrameDecoder</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ send(ServerMessage)<BR/>- receive() → onMessage</TD></TR></TABLE>>];
+mgr [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Server · бізнес-логіка»</FONT><BR/><B>SessionManager</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- sessions: [UUID: Managed]<BR/>  Managed: clients, backlog (500 рядків)</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ handle(ClientMessage, from:)<BR/>+ disconnected(client) — сесія живе далі<BR/>- open / attach / run / close</TD></TR></TABLE>>];
+shell [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Server»</FONT><BR/><B>ShellSession</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">- process: pwsh або zsh<BR/>+ directory, isBusy</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ start() / run(text, commandID)<BR/>+ interrupt() / terminate()</TD></TR></TABLE>>];
+hist [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" COLOR="#2F3B4A" BGCOLOR="white"><TR><TD BGCOLOR="#FDEDEC" CELLPADDING="4"><FONT POINT-SIZE="9">«Server · дані»</FONT><BR/><B>HistoryStore</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">SQLite: poshterm-server.sqlite</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="4">+ recordStart(…) / recordFinish(…)</TD></TR></TABLE>>];
+}
+session -> backend [arrowhead=vee, label=" backend (міст)"];
+backend -> local [dir=back, arrowtail=onormal, style=dashed];
+backend -> remote [dir=back, arrowtail=onormal, style=dashed];
+remote -> conn [arrowhead=vee, label=" 1"];
+ui -> attach [arrowhead=vee, style=dashed, label=" perform"];
+attach -> remote [arrowhead=vee, style=dashed, label=" створює"];
+conn -> codec [arrowhead=vee, style=dashed];
+conn -> cmsg [arrowhead=vee, style=dashed, label=" надсилає"];
+cc -> smsg [arrowhead=vee, style=dashed, label=" надсилає"];
+cc -> codec [arrowhead=vee, style=dashed];
+smsg -> info [arrowhead=vee, style=dashed];
+srv -> cc [arrowtail=diamond, dir=back, label=" *"];
+cc -> mgr [arrowhead=vee, label=" handle(message)"];
+mgr -> shell [arrowtail=diamond, dir=back, label=" *"];
+mgr -> hist [arrowhead=vee];
+conn -> cc [arrowhead=none, style=bold, color="#C0392B", fontcolor="#C0392B", penwidth=2, label=" TCP 127.0.0.1:7878\n кадри JSON ", constraint=false];
+{rank=same; session; ui;}
+{rank=same; backend; attach;}
+{rank=same; cmsg; smsg; info;}
+{rank=same; srv;}
+}

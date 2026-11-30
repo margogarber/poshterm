@@ -28,6 +28,13 @@ final class TerminalPane: ObservableObject, Identifiable {
         return session.switchBackend(to: makeBackend(kind))
     }
 
+    /// Замінити бекенд готовим об'єктом (ЛР9: під'єднання до наявної сесії сервера).
+    @discardableResult
+    func switchBackend(to backend: any SessionBackend) -> Bool {
+        guard !session.isExecuting else { return false }
+        return session.switchBackend(to: backend)
+    }
+
     /// Остаточне закриття: процес pwsh завершується.
     func shutdown() {
         guard !isClosed else { return }

@@ -77,6 +77,8 @@ class TerminalSession: ObservableObject {
     /// Бекенд зараз виконує команду PowerShell-стратегії.
     private var backendBusy = false
     private var restartsInRow = 0
+    /// Іде повторне підключення всередині блоку команди (ЛР9).
+    private var isReconnecting = false
 
     static let maxLinesPerBlock = 5_000
     static let clearCommands: Set<String> = ["clear", "cls", "clear-host"]
@@ -118,6 +120,8 @@ class TerminalSession: ObservableObject {
     /// Бекенд запущено і він чекає на команду.
     var isPwshReady: Bool { backend.isReady && !isStartup }
     var backendDetail: String { backend.detail }
+    /// ЛР9: сервер був недоступний — наступна команда спробує під'єднатися знову.
+    var canReconnect: Bool { failure != nil && !isStartup && !isExecuting && backendKind.isRemote }
 
     /// Стан виводиться з прапорців, щоб жодна стратегія не залишила його неузгодженим.
     private func refreshState() {
@@ -182,6 +186,8 @@ class TerminalSession: ObservableObject {
         switch event {
         case .ready(let directory):
             if !directory.isEmpty { workingDirectory = directory }
+            // Після :attach (ЛР9) бекенд дізнається оболонку сесії лише від сервера.
+            if backendKind != backend.kind { backendKind = backend.kind }
             isStartup = false
             failure = nil
             restartsInRow = 0
@@ -190,6 +196,17 @@ class TerminalSession: ObservableObject {
             receive(OutputLine(text: text, isError: isError))
         case .terminated(_, let duringStartup):
             backendTerminated(duringStartup: duringStartup)
+        case .unavailable(let message):
+            isStartup = false
+            failure = message
+            refreshState()
+            if isReconnecting {
+                break                     // текст покаже runInPwsh разом з помилкою команди
+            } else if backendBusy || activeBlockId != nil {
+                appendLine(OutputLine(text: message, isError: true))
+            } else {
+                blocks.append(.system(message, isError: true))
+            }
         }
     }
 
@@ -277,6 +294,10 @@ class TerminalSession: ObservableObject {
     // MARK: - PowerShellHost: виконання в бекенді
 
     func runInPwsh(_ command: String) async -> Int {
+        // ЛР9: сервер міг бути не запущений — з наступною командою пробуємо під'єднатися ще раз.
+        if !isPwshReady, failure != nil, !isStartup, backendKind.isRemote {   // див. canReconnect
+            await reconnect()
+        }
         guard isPwshReady else {
             appendLine(OutputLine(text: failure ?? L("Сесія ще запускається, спробуйте за мить"), isError: true))
             return 127
@@ -286,6 +307,32 @@ class TerminalSession: ObservableObject {
         backendBusy = false
         if let directory = outcome.directory, !directory.isEmpty { workingDirectory = directory }
         return outcome.exitCode
+    }
+
+    /// Повторний запуск бекенду всередині блоку команди: чекаємо готовності до 5 с.
+    private func reconnect() async {
+        appendLine(OutputLine(text: L("Повторне підключення: %@…", backend.detail), isError: false))
+        isReconnecting = true
+        backendBusy = true                // вивід запуску — у блок цієї команди
+        defer {
+            isReconnecting = false
+            backendBusy = false
+        }
+        do {
+            try backend.start(in: workingDirectory)
+        } catch {
+            failure = (error as? BackendError)?.summary ?? error.localizedDescription
+            return
+        }
+        failure = nil
+        isStartup = true
+        for _ in 0..<50 where isStartup {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        if isStartup {
+            isStartup = false
+            failure = failure ?? L("%@ не відповідає", backend.detail)
+        }
     }
 
     func interruptPwsh() {

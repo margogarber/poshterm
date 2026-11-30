@@ -63,7 +63,7 @@ final class CommandDispatcher: ObservableObject {
     func canRun(_ input: String, forcing kind: ExecutionKind? = nil) -> Bool {
         let chosen = kind.map(strategy(of:)) ?? strategy(for: input)
         guard !session.isExecuting else { return false }
-        return chosen.kind != .powershell || session.isPwshReady
+        return chosen.kind != .powershell || session.isPwshReady || session.canReconnect
     }
 
     /// Виконати рядок обраною стратегією.

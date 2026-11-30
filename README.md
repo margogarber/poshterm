@@ -14,7 +14,7 @@ interpreter, client-server).
 - кілька терміналів: вкладки та розділення вікна (split);
 - локальний AI-помічник (Ollama) і панель довідки до команд.
 
-## Запуск (v0.8)
+## Запуск (v0.9)
 1. `brew install --cask powershell` — PowerShell 7 (`pwsh`).
 2. Для AI-помічника (необов'язково): `brew install ollama && brew services start ollama && ollama pull qwen2.5-coder:7b`.
 3. Відкрити `PoshTerm.xcodeproj` у Xcode 16+ і натиснути ⌘R.
@@ -22,7 +22,9 @@ interpreter, client-server).
    ⌥⌘Z — скасувати дію, ⌘R — повторити останню команду, ⌘Y — історія, ⌘K — очистити, ⌃C — зупинити, ⌘, — налаштування,
    ⌃⌘1 / ⌃⌘2 / ⌃⌘3 — тема Dark / Light / Solarized, ⇧⌘N — приватна вкладка,
    ⌃⌥1 / ⌃⌥2 / ⌃⌥3 / ⌃⌥4 — бекенд сесії: локальний pwsh / пісочниця / демо / zsh,
-   ⌃⌘T — нова вкладка zsh (звичайний термінал macOS).
+   ⌃⌘T — нова вкладка zsh (звичайний термінал macOS),
+   ⌃⌥5 / ⌃⌥6 — сесія на сервері poshterm-server (PowerShell / zsh), ⌃⌥S — сесії сервера.
+5. Сервер сесій (ЛР9): `cd poshterm-server && swift run poshterm-server` (слухає 127.0.0.1:7878).
 
 ## Як виконується рядок (ЛР4, патерн Strategy)
 Перемикач у панелі вікна: **Авто · PowerShell · Файл · AI**. У режимі «Авто» стратегію обирає сам рядок:
@@ -83,3 +85,13 @@ https://github.com/margogarber/poshterm
 - `PoshTerm/UI` — вікно терміналу, налаштування (⌘,), історія команд (⌘Y) — ЛР3;
 - `PoshTermTests` — unit-тести репозиторіїв, підсвічування, сесії pwsh, стратегій виконання, команд і фабрик тем;
 - `docs/db` — схема БД `schema.sql`; `docs/uml` — UML-діаграми.
+
+## Клієнт-сервер (ЛР9)
+Три частини, як у посібнику:
+- **PoshTermShared** — спільна частина (middleware): повідомлення `ClientMessage` / `ServerMessage` (Codable) і кадри TCP
+  «4 байти довжини + JSON» (`MessageCodec`, `FrameDecoder`). Підключається і до застосунку, і до сервера.
+- **poshterm-server** — консольний сервер (Network.framework, `NWListener` лише на 127.0.0.1): тримає сесії pwsh/zsh,
+  пише кожну команду в SQLite (`poshterm-server.sqlite`), а сесія живе й після закриття вкладки.
+- **PoshTerm.app** — клієнт: `RemoteServerBackend` — ще одна реалізація мосту ЛР7. Угорі вікна: перемикач
+  **PowerShell | Термінал** і меню **Цей Mac / Сервер** зі списком сесій; `:shell server`, `:attach [id]`.
+
