@@ -40,6 +40,37 @@ final class RunInputCommand: TerminalCommand {
     }
 }
 
+/// Курсова: показати, що зробила б небезпечна команда, нічого не змінюючи (-WhatIf).
+/// Рядок вводу не очищується: після перегляду команду можна виконати по-справжньому або виправити.
+@MainActor
+final class PreviewWhatIfCommand: TerminalCommand {
+    let id = "session.whatif"
+    let symbol = "eye"
+    let category = CommandCategory.session
+
+    let text: String
+    private let pane: TerminalPane
+    private(set) var task: Task<ExecutionResult?, Never>?
+
+    init(_ text: String, in pane: TerminalPane) {
+        self.text = text
+        self.pane = pane
+    }
+
+    var title: String { L("Що станеться: %@", text) }
+
+    var isEnabled: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && pane.dispatcher.canRun(text, forcing: .powershell)
+    }
+
+    func execute() {
+        let dispatcher = pane.dispatcher
+        let preview = DangerRules.whatIfPreview(text)
+        task = Task { await dispatcher.run(preview, source: .typed, forcing: .powershell) }
+    }
+}
+
 /// Очистити екран (⌘K). Блоки виводу запам'ятовуються, тож очищення можна скасувати.
 @MainActor
 final class ClearScreenCommand: TerminalCommand {

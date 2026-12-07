@@ -267,5 +267,8 @@ enum Localization {
         "сервер не запущено (з'єднання відхилено)": "the server is not running (connection refused)",
         "З'єднання закрито": "Connection closed",
         "Сервер %@ не відповідає": "Server %@ is not responding",
+        "Що станеться: %@": "What If: %@",
+        "Що станеться?": "What If?",
+        "Виконати з -WhatIf: PowerShell лише опише зміни, нічого не видаляючи": "Run with -WhatIf: PowerShell only describes the changes and deletes nothing",
     ]
 }
