@@ -161,7 +161,13 @@ enum OutputRenderer {
         let error: [NSAttributedString.Key: Any] = [.font: palette.font, .foregroundColor: palette.error]
         let result = NSMutableAttributedString()
         for line in lines {
-            result.append(NSAttributedString(string: line.text + "\n", attributes: line.isError ? error : plain))
+            let piece = NSMutableAttributedString(string: line.text + "\n", attributes: line.isError ? error : plain)
+            // Курсова: кольори ANSI з виводу git, ls -G, brew.
+            for span in line.styles where NSMaxRange(span.range) <= piece.length {
+                if let color = span.color { piece.addAttribute(.foregroundColor, value: color.color(in: palette), range: span.range) }
+                if span.isBold { piece.addAttribute(.font, value: palette.boldFont, range: span.range) }
+            }
+            result.append(piece)
         }
         return result
     }
