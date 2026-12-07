@@ -307,7 +307,16 @@ struct TerminalPaneView: View {
             if isSplit {
                 paneHeader(palette)
             }
-            OutputView(blocks: session.blocks, palette: palette, revision: theme.revision, language: language.language)
+            if pane.showsOnlyFailures {
+                Label(L("Показано лише команди з помилками · ⇧⌘E — усі"), systemImage: "line.3.horizontal.decrease.circle")
+                    .font(Font(palette.smallFont as CTFont))
+                    .foregroundStyle(Color(nsColor: palette.error))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, OutputView.inset)
+                    .padding(.top, 6)
+            }
+            OutputView(blocks: pane.visibleBlocks, palette: palette, revision: theme.revision, language: language.language,
+                       focus: pane.focusedBlock)
                 .sheet(item: $pane.grid) { table in
                     ObjectGridView(table: table) { pane.grid = nil }
                 }

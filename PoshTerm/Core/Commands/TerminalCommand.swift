@@ -16,7 +16,14 @@ struct CommandShortcut: Equatable {
     var key: Character
     var modifiers: EventModifiers = .command
 
-    var keyEquivalent: KeyEquivalent { KeyEquivalent(key) }
+    /// «↑» і «↓» — стрілки (курсова: перехід між блоками виводу ⌘↑ / ⌘↓).
+    var keyEquivalent: KeyEquivalent {
+        switch key {
+        case "↑": return .upArrow
+        case "↓": return .downArrow
+        default: return KeyEquivalent(key)
+        }
+    }
 
     /// Позначення в стилі macOS: «⇧⌘P».
     var symbol: String {
