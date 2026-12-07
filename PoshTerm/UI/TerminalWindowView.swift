@@ -16,7 +16,8 @@ struct TerminalWindowView: View {
                 makeBackendPane: { directory, kind in environment.makePane(in: directory, backend: kind) }),
             theme: environment.theme,
             helpCards: environment.helpCards,
-            completion: environment.completion))
+            completion: environment.completion,
+            objectTables: environment.completion))
     }
 
     var body: some View {
@@ -307,6 +308,9 @@ struct TerminalPaneView: View {
                 paneHeader(palette)
             }
             OutputView(blocks: session.blocks, palette: palette, revision: theme.revision, language: language.language)
+                .sheet(item: $pane.grid) { table in
+                    ObjectGridView(table: table) { pane.grid = nil }
+                }
             Rectangle()
                 .fill(Color(nsColor: palette.dimmed).opacity(0.35))
                 .frame(height: 1)

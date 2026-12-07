@@ -116,25 +116,34 @@ final class PwshCompletionService: CompletionProvider {
     }
 
     func complete(_ input: String, cursor: Int, directory: String) async -> CompletionResult? {
+        let json = await evaluate(timeout: Self.timeout) { marker in
+            Self.script(input: input, cursor: cursor, directory: directory, marker: marker)
+        }
+        return json.flatMap(Self.parse)
+    }
+
+    /// Виконати скрипт у фоновому pwsh і повернути весь його stdout до маркера кінця.
+    /// Тим самим процесом користуються доповнення (Tab) і таблиця об'єктів (:grid).
+    /// `nil` — pwsh немає, попередній запит ще виконується або вийшов час.
+    func evaluate(timeout: Duration, _ makeScript: (_ marker: String) -> String) async -> String? {
         guard continuation == nil, let process = ensureProcess() else { return nil }
         let marker = LocalShellBackend.newMarker()
         pendingMarker = marker
         collected = []
-        let script = Self.script(input: input, cursor: cursor, directory: directory, marker: marker)
+        let script = makeScript(marker)
 
-        // pwsh «завис» (наприклад, на мережевій папці) — зупиняємо його; наступний Tab запустить новий.
+        // pwsh «завис» (наприклад, на мережевій папці) — зупиняємо його; наступний запит запустить новий.
         let watchdog = Task { [weak self] in
-            try? await Task.sleep(for: Self.timeout)
+            try? await Task.sleep(for: timeout)
             guard !Task.isCancelled, let self, self.pendingMarker == marker else { return }
             self.restart()
         }
-        let json: String? = await withCheckedContinuation { continuation in
+        let output: String? = await withCheckedContinuation { continuation in
             self.continuation = continuation
             process.send(script)
         }
         watchdog.cancel()
-        guard let json else { return nil }
-        return Self.parse(json)
+        return output
     }
 
     // MARK: - Скрипт і розбір відповіді

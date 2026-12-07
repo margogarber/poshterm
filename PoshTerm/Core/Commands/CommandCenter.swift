@@ -16,6 +16,8 @@ final class CommandCenter: ObservableObject {
     let helpCards: (any HelpCardRepository)?
     /// Tab-автодоповнення (курсова); у тестах — `nil`.
     let completion: (any CompletionProvider)?
+    /// Таблиці об'єктів для :grid (курсова); у тестах — `nil`.
+    let objectTables: (any ObjectTableProvider)?
     @Published var showsPalette = false
     /// Вікно «Сесії сервера» (ЛР9).
     @Published var showsServerSessions = false
@@ -24,12 +26,14 @@ final class CommandCenter: ObservableObject {
     private var paneSubscriptions: Set<AnyCancellable> = []
 
     init(workspace: WorkspaceModel, invoker: CommandInvoker = CommandInvoker(), theme: ThemeStore? = nil,
-         helpCards: (any HelpCardRepository)? = nil, completion: (any CompletionProvider)? = nil) {
+         helpCards: (any HelpCardRepository)? = nil, completion: (any CompletionProvider)? = nil,
+         objectTables: (any ObjectTableProvider)? = nil) {
         self.workspace = workspace
         self.invoker = invoker
         self.theme = theme
         self.helpCards = helpCards
         self.completion = completion
+        self.objectTables = objectTables
         // Зміна мови (ЛР8) — меню «Термінал» перебудовується з новими назвами команд.
         LanguageStore.shared.$language
             .dropFirst()
