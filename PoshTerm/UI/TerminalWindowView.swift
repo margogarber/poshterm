@@ -463,13 +463,23 @@ struct TerminalPaneView: View {
     }
 
     /// ЛР8: інтерпретатор знайшов у рядку вводу небезпечну команду — попереджаємо ще до Enter.
+    /// Курсова: для командлетів PowerShell — кнопка «Що станеться?», що запускає команду з -WhatIf.
     private func dangerBar(_ usage: CommandUsage) -> some View {
-        Label(L("«%@» може безповоротно видалити дані або змінити систему — перевірте команду перед Enter.", usage.name),
-              systemImage: "exclamationmark.triangle.fill")
+        HStack(spacing: 8) {
+            Label(L("«%@» може безповоротно видалити дані або змінити систему — перевірте команду перед Enter.", usage.name),
+                  systemImage: "exclamationmark.triangle.fill")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if session.dialect == .powershell, DangerRules.supportsWhatIf(usage) {
+                Button(L("Що станеться?"), systemImage: "eye") {
+                    center.perform(PreviewWhatIfCommand(pane.input, in: pane))
+                }
+                .disabled(session.isBusy)
+                .help(L("Виконати з -WhatIf: PowerShell лише опише зміни, нічого не видаляючи"))
+            }
+        }
             .font(.callout)
             .foregroundStyle(.black)
             .padding(6)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.yellow, in: RoundedRectangle(cornerRadius: 6))
             .padding(.horizontal, OutputView.inset)
             .padding(.top, 8)

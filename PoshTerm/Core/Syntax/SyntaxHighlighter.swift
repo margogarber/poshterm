@@ -80,6 +80,26 @@ enum DangerRules {
         return false
     }
 
+    // MARK: - Курсова: перевірка «що станеться» без змін (-WhatIf)
+
+    /// Командлети (і їхні аліаси в pwsh на macOS), які підтримують -WhatIf.
+    /// Системні утиліти macOS (`rm`, `rmdir`, `diskutil`) його не знають — для них кнопки немає.
+    static let whatIfCommands: Set<String> = [
+        "remove-item", "ri", "del", "erase", "clear-content", "set-content", "clear-item",
+        "move-item", "stop-process", "format-volume", "clear-disk", "stop-computer", "restart-computer",
+    ]
+
+    static func supportsWhatIf(_ usage: CommandUsage) -> Bool {
+        whatIfCommands.contains(usage.name.lowercased())
+    }
+
+    /// Та сама команда, але в блоці з `$WhatIfPreference = $true`: кожен командлет у ньому
+    /// лише описує, що зробив би («What if: Performing the operation …»), і нічого не змінює.
+    /// Так -WhatIf діє на всі командлети конвеєра, а не лише на останній.
+    static func whatIfPreview(_ command: String) -> String {
+        "& { $WhatIfPreference = $true; \(command) }"
+    }
+
     /// -Recurse / -Force (PowerShell, можна скорочувати: -rec, -fo) або -r -R -f -rf (Unix).
     static func isRecursiveOrForce(_ parameter: String) -> Bool {
         if parameter.hasPrefix("--") {
