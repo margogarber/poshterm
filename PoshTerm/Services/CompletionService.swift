@@ -146,16 +146,21 @@ final class PwshCompletionService: CompletionProvider {
 
     /// Команда для фонового pwsh: перейти в папку сесії, викликати TabExpansion2,
     /// надрукувати результат одним рядком JSON, а потім маркер кінця.
+    /// Кожна інструкція — в одному рядку, а в кінці порожній рядок: у режимі `-Command -`
+    /// pwsh виконує багаторядковий блок лише після порожнього рядка.
     static func script(input: String, cursor: Int, directory: String, marker: String) -> String {
-        """
-        try {
-        Set-Location -LiteralPath \(quoted(directory)) -ErrorAction SilentlyContinue
-        $__pt = TabExpansion2 -inputScript \(quoted(input)) -cursorColumn \(cursor)
-        [ordered]@{ index = $__pt.ReplacementIndex; length = $__pt.ReplacementLength; items = @($__pt.CompletionMatches | Select-Object -First \(maxItems) | ForEach-Object { [ordered]@{ text = $_.CompletionText; title = $_.ListItemText; kind = $_.ResultType.ToString(); tip = $_.ToolTip } }) } | ConvertTo-Json -Compress -Depth 4
-        } catch { '{"index":0,"length":0,"items":[]}' }
-        '\(marker)'
-
-        """
+        let completion = "$__pt = TabExpansion2 -inputScript \(quoted(input)) -cursorColumn \(cursor); "
+            + "[ordered]@{ index = $__pt.ReplacementIndex; length = $__pt.ReplacementLength; "
+            + "items = @($__pt.CompletionMatches | Select-Object -First \(maxItems) | ForEach-Object { "
+            + "[ordered]@{ text = $_.CompletionText; title = $_.ListItemText; kind = $_.ResultType.ToString(); tip = $_.ToolTip } }) } "
+            + "| ConvertTo-Json -Compress -Depth 4"
+        return [
+            "Set-Location -LiteralPath \(quoted(directory)) -ErrorAction SilentlyContinue",
+            "try { \(completion) } catch { '{\"index\":0,\"length\":0,\"items\":[]}' }",
+            "'\(marker)'",
+            "",
+            "",
+        ].joined(separator: "\n")
     }
 
     private struct Payload: Decodable {

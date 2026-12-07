@@ -30,7 +30,7 @@ final class CompletionTests: XCTestCase {
         let script = PwshCompletionService.script(input: "Get-Ch", cursor: 6, directory: "/tmp/a'b", marker: "M")
         XCTAssertTrue(script.contains("-LiteralPath '/tmp/a''b'"))
         XCTAssertTrue(script.contains("-inputScript 'Get-Ch' -cursorColumn 6"))
-        XCTAssertTrue(script.hasSuffix("'M'\n"))
+        XCTAssertTrue(script.hasSuffix("'M'\n\n"), "порожній рядок у кінці потрібен для -Command -")
     }
 
     /// Справжній pwsh: на Mac без PowerShell тест пропускається.
