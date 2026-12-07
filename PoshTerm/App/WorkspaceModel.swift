@@ -9,6 +9,8 @@ final class TerminalPane: ObservableObject, Identifiable {
     let dispatcher: CommandDispatcher
     @Published var input = ""
     @Published var showsHistory = false
+    /// Курсова: таблиця об'єктів від :grid, показана поверх панелі.
+    @Published var grid: ObjectTable?
     @Published private(set) var isClosed = false
 
     var session: TerminalSession { dispatcher.session }

@@ -34,6 +34,8 @@ protocol DirectiveContext: AnyObject {
     func print(_ line: String)
     /// Команда оболонки, яку треба виконати після вбудованої (напр. `Get-Help` для :help).
     func runInShell(_ command: String)
+    /// Курсова: виконати команду PowerShell у фоні й показати її об'єкти таблицею (:grid).
+    func showGrid(for command: String) throws
 }
 
 /// Абстрактний вираз міні-мови.
@@ -205,6 +207,19 @@ struct HelpDirective: DirectiveExpression {
     }
 }
 
+/// :grid Get-Process — результат команди PowerShell таблицею з сортуванням і фільтром (заміна Out-GridView).
+struct GridDirective: DirectiveExpression {
+    let command: String
+
+    @MainActor func interpret(_ context: any DirectiveContext) throws {
+        guard context.pane.session.dialect == .powershell else {
+            throw DirectiveError(message: L(":grid працює лише з PowerShell — перемкніть панель на pwsh"))
+        }
+        try context.showGrid(for: command)
+        context.print(L("Таблиця відкриється, щойно PowerShell поверне об'єкти: %@", command))
+    }
+}
+
 // MARK: - Розбір
 
 /// Будує дерево виразів міні-мови. Помилки розбору знаходяться до виконання,
@@ -227,6 +242,7 @@ enum DirectiveParser {
         Entry(syntax: ":lang uk|en", summary: "мова інтерфейсу"),
         Entry(syntax: ":help [команда]", summary: "довідка"),
         Entry(syntax: ":clear", summary: "очистити екран"),
+        Entry(syntax: ":grid <команда>", summary: "результат команди PowerShell таблицею (як Out-GridView)"),
     ]
 
     /// Рядок вводу — вбудована команда: «:» і одразу літера (`:theme`, але не `: > file` у zsh).
@@ -237,6 +253,15 @@ enum DirectiveParser {
     }
 
     static func parse(_ text: String) throws -> any DirectiveExpression {
+        // :grid забирає весь решту рядка: у команді PowerShell можуть бути «;» і пробіли.
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased() == ":grid" || trimmed.lowercased().hasPrefix(":grid ") {
+            let command = trimmed.dropFirst(5).trimmingCharacters(in: .whitespaces)
+            guard !command.isEmpty else {
+                throw DirectiveError(message: L("Формат: :grid КОМАНДА, напр. :grid Get-Process"))
+            }
+            return GridDirective(command: command)
+        }
         let parts = text.split(separator: ";")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }

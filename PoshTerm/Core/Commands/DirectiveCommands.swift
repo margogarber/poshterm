@@ -40,6 +40,24 @@ final class TerminalDirectiveContext: DirectiveContext {
     func runInShell(_ command: String) {
         shellCommand = command
     }
+
+    /// Курсова: команда йде у фоновий pwsh; таблиця відкривається на панелі, помилка — окремим блоком.
+    func showGrid(for command: String) throws {
+        guard let provider = center.objectTables else {
+            throw DirectiveError(message: L("Таблиці зараз недоступні"))
+        }
+        let pane = self.pane
+        let directory = pane.session.workingDirectory
+        Task { @MainActor in
+            switch await provider.table(for: command, directory: directory) {
+            case .success(let table):
+                pane.grid = table
+            case .failure(let error):
+                pane.session.appendDirectiveBlock(":grid " + command,
+                                                  lines: [OutputLine(text: error.message, isError: true)], exitCode: 1)
+            }
+        }
+    }
 }
 
 /// Виконати вбудовану команду з рядка вводу (Enter на «:…»).

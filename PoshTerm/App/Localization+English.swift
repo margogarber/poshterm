@@ -269,6 +269,18 @@ enum Localization {
         "Сервер %@ не відповідає": "Server %@ is not responding",
         "Що станеться: %@": "What If: %@",
         "Що станеться?": "What If?",
+        "Фільтр": "Filter",
+        "Рядків: %ld з %ld": "Rows: %ld of %ld",
+        "(показано перші %ld об'єктів)": "(showing the first %ld objects)",
+        "Копіювати CSV": "Copy CSV",
+        "PowerShell не відповів (немає pwsh, зайнятий або минуло 20 с)": "PowerShell did not respond (no pwsh, busy, or 20 s passed)",
+        "Не вдалося прочитати результат команди": "Could not read the command result",
+        "Команда нічого не повернула": "The command returned nothing",
+        ":grid працює лише з PowerShell — перемкніть панель на pwsh": ":grid works only with PowerShell — switch the pane to pwsh",
+        "Таблиця відкриється, щойно PowerShell поверне об'єкти: %@": "The table opens as soon as PowerShell returns the objects: %@",
+        "результат команди PowerShell таблицею (як Out-GridView)": "PowerShell command result as a table (like Out-GridView)",
+        "Формат: :grid КОМАНДА, напр. :grid Get-Process": "Format: :grid COMMAND, e.g. :grid Get-Process",
+        "Таблиці зараз недоступні": "Tables are unavailable right now",
         "Виконати з -WhatIf: PowerShell лише опише зміни, нічого не видаляючи": "Run with -WhatIf: PowerShell only describes the changes and deletes nothing",
     ]
 }
