@@ -21,6 +21,8 @@ struct PromptField: NSViewRepresentable {
     var onFocus: () -> Void = {}
     /// Курсова: Tab — варіанти доповнення для тексту і позиції курсора (UTF-16). `nil` — доповнення немає.
     var onComplete: (@MainActor (String, Int) async -> CompletionResult?)? = nil
+    /// Курсова: → у кінці рядка — прийняти підказку з історії; повертає текст або nil.
+    var onAcceptSuggestion: (() -> String?)? = nil
     /// ЛР8: кольори синтаксису для тексту в полі (інтерпретатор PowerShell / zsh).
     var colorize: (String) -> [(range: NSRange, color: NSColor)] = { _ in [] }
 
@@ -124,6 +126,12 @@ struct PromptField: NSViewRepresentable {
                 return true
             case #selector(NSResponder.moveDown(_:)):
                 replace(in: textView, with: parent.onHistory(false))
+                return true
+            case #selector(NSResponder.moveRight(_:)):
+                let selection = textView.selectedRange()
+                guard selection.length == 0, selection.location == (textView.string as NSString).length,
+                      let suggestion = parent.onAcceptSuggestion?() else { return false }
+                replace(in: textView, with: suggestion)
                 return true
             case #selector(NSResponder.insertTab(_:)):
                 complete(in: textView)
