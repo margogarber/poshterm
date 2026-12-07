@@ -68,6 +68,7 @@ final class CommandCenter: ObservableObject {
             MoveBlockFocusCommand(step: 1, pane: pane),
             CopyBlockOutputCommand(pane: pane),
             ToggleFailuresFilterCommand(pane: pane),
+            ExplainErrorCommand(pane: pane),
             NewTabCommand(workspace: workspace),
             NewPrivateTabCommand(workspace: workspace),
             SplitPaneCommand(workspace: workspace),
@@ -77,7 +78,7 @@ final class CommandCenter: ObservableObject {
             SelectTabCommand(offset: -1, workspace: workspace),
         ]
         if workspace.canOpenTab(backend: .zsh) {
-            list.insert(NewShellTabCommand(.zsh, workspace: workspace), at: 8)
+            list.insert(NewShellTabCommand(.zsh, workspace: workspace), at: 9)
         }
         list += ExecutionMode.allCases.map { SetExecutionModeCommand($0, dispatcher: pane.dispatcher) }
         if pane.makeBackend != nil {
