@@ -36,7 +36,13 @@ final class LocalZshBackend: LocalShellBackend {
         let launch = try super.prepareLaunch(in: directory)
         var environment = launch.environment
         if ProcessInfo.processInfo.environment["LANG"] == nil { environment["LANG"] = "en_US.UTF-8" }
-        environment["CLICOLOR"] = "0"
+        // Курсова: кольори утиліт (ANSI) тепер розбирає AnsiParser, тож вмикаємо їх і без справжнього терміналу.
+        environment["TERM"] = "xterm-256color"
+        environment["CLICOLOR"] = "1"
+        environment["CLICOLOR_FORCE"] = "1"                   // ls -G фарбує і у вивід через канал
+        environment["GIT_CONFIG_COUNT"] = "1"                 // git status/diff/log — теж кольорові
+        environment["GIT_CONFIG_KEY_0"] = "color.ui"
+        environment["GIT_CONFIG_VALUE_0"] = "always"
         return (launch.directory, environment)
     }
 

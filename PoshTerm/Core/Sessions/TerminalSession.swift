@@ -5,6 +5,20 @@ import Combine
 struct OutputLine: Equatable, Sendable {
     var text: String
     var isError: Bool
+    /// Курсова: кольори ANSI з виводу утиліти (escape-послідовності з тексту вже прибрано).
+    var styles: [AnsiSpan] = []
+
+    init(text: String, isError: Bool, styles: [AnsiSpan] = []) {
+        self.text = text
+        self.isError = isError
+        self.styles = styles
+    }
+
+    /// Рядок від оболонки: escape-послідовності ANSI перетворюються на кольори.
+    init(ansi raw: String, isError: Bool) {
+        let parsed = AnsiParser.parse(raw)
+        self.init(text: parsed.text, isError: isError, styles: parsed.spans)
+    }
 }
 
 /// Блок виводу: команда, її вивід, код виходу, час і тривалість.
@@ -193,7 +207,7 @@ class TerminalSession: ObservableObject {
             restartsInRow = 0
             refreshState()
         case .output(let text, let isError):
-            receive(OutputLine(text: text, isError: isError))
+            receive(OutputLine(ansi: text, isError: isError))
         case .terminated(_, let duringStartup):
             backendTerminated(duringStartup: duringStartup)
         case .unavailable(let message):
