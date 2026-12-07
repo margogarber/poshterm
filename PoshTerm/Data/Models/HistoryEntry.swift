@@ -51,6 +51,8 @@ extension HistoryEntry: FetchableRecord, MutablePersistableRecord {
     enum Columns {
         static let command = Column(CodingKeys.command)
         static let startedAt = Column(CodingKeys.startedAt)
+        static let workingDirectory = Column(CodingKeys.workingDirectory)
+        static let exitCode = Column(CodingKeys.exitCode)
     }
 
     mutating func didInsert(_ inserted: InsertionSuccess) {

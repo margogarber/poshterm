@@ -1,8 +1,18 @@
 import Foundation
 import GRDB
 
+/// Курсова: фільтри історії, як в Atuin — текст, лише ця папка, лише успішні.
+struct HistoryQuery: Equatable {
+    var text = ""
+    /// `nil` — усі папки.
+    var directory: String?
+    var onlySuccessful = false
+}
+
 /// Історія команд: спільна для всіх вкладок, з пошуком.
 protocol HistoryRepository: Repository where Entity == HistoryEntry {
+    /// Пошук із фільтрами (курсова), новіші першими.
+    func search(_ query: HistoryQuery, limit: Int) throws -> [HistoryEntry]
     /// Останні команди, новіші першими — для стрілок ↑↓ у рядку вводу.
     func recent(limit: Int) throws -> [HistoryEntry]
     /// Пошук за підрядком (без урахування регістру), новіші першими.
@@ -37,6 +47,18 @@ final class SQLiteHistoryRepository: GRDBRepository, HistoryRepository {
                 .order(HistoryEntry.Columns.startedAt.desc)
                 .limit(limit)
                 .fetchAll(db)
+        }
+    }
+
+    /// SELECT … WHERE command LIKE ? [AND working_directory = ?] [AND exit_code = 0] ORDER BY started_at DESC.
+    func search(_ query: HistoryQuery, limit: Int = 300) throws -> [HistoryEntry] {
+        try dbWriter.read { db in
+            var request = HistoryEntry.all()
+            let text = query.text.trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty { request = request.filter(HistoryEntry.Columns.command.like("%\(text)%")) }
+            if let directory = query.directory { request = request.filter(HistoryEntry.Columns.workingDirectory == directory) }
+            if query.onlySuccessful { request = request.filter(HistoryEntry.Columns.exitCode == 0) }
+            return try request.order(HistoryEntry.Columns.startedAt.desc).limit(limit).fetchAll(db)
         }
     }
 

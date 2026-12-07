@@ -5,11 +5,15 @@ import SwiftUI
 /// «Виконати» — повтор через команду `RerunFromHistoryCommand` (ЛР5).
 struct HistoryView: View {
     let repository: any HistoryRepository
+    /// Курсова: папка поточної сесії — для фільтра «Лише ця папка».
+    var currentDirectory: String? = nil
     var onInsert: (String) -> Void
     var onRun: ((String) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var onlyThisFolder = false
+    @State private var onlySuccessful = false
     @State private var entries: [HistoryEntry] = []
     @State private var selection: Int64?
     @State private var errorText: String?
@@ -19,6 +23,13 @@ struct HistoryView: View {
             Text(L("Історія команд")).font(.title3.bold())
             TextField(L("Пошук у командах…"), text: $query)
                 .textFieldStyle(.roundedBorder)
+            HStack(spacing: 16) {
+                if let currentDirectory {
+                    Toggle(L("Лише ця папка (%@)", TerminalSession.abbreviate(currentDirectory)), isOn: $onlyThisFolder)
+                }
+                Toggle(L("Лише успішні"), isOn: $onlySuccessful)
+            }
+            .toggleStyle(.checkbox)
 
             List(selection: $selection) {
                 ForEach(entries, id: \.id) { entry in
@@ -64,6 +75,8 @@ struct HistoryView: View {
         .frame(width: 680, height: 460)
         .onAppear(perform: reload)
         .onChange(of: query) { _, _ in reload() }
+        .onChange(of: onlyThisFolder) { _, _ in reload() }
+        .onChange(of: onlySuccessful) { _, _ in reload() }
     }
 
     private func row(_ entry: HistoryEntry) -> some View {
@@ -96,10 +109,12 @@ struct HistoryView: View {
         return parts.joined(separator: " · ")
     }
 
-    /// Вибірка з БД: SELECT … WHERE command LIKE '%запит%' ORDER BY started_at DESC.
+    /// Вибірка з БД: SELECT … WHERE command LIKE '%запит%' [AND фільтри] ORDER BY started_at DESC.
     private func reload() {
         do {
-            entries = try repository.search(text: query, limit: 300)
+            entries = try repository.search(HistoryQuery(text: query,
+                                                         directory: onlyThisFolder ? currentDirectory : nil,
+                                                         onlySuccessful: onlySuccessful), limit: 300)
             errorText = nil
         } catch {
             errorText = L("Помилка БД: %@", error.localizedDescription)

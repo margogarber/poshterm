@@ -300,6 +300,8 @@ struct TerminalPaneView: View {
 
     @State private var historyItems: [String] = []
     @State private var historyIndex: Int?
+    /// Курсова: підказка з історії для набраного тексту.
+    @State private var historySuggestion: String?
 
     var body: some View {
         let palette = theme.palette
@@ -327,6 +329,15 @@ struct TerminalPaneView: View {
                 suggestionBar(suggestion, palette: palette)
             } else if let danger = SyntaxHighlighter.analyze(pane.input, dialect: session.dialect).dangerousCommand {
                 dangerBar(danger)
+            } else if isActive, let historySuggestion {
+                Text(L("↪ %@   → — вставити", historySuggestion))
+                    .font(Font(palette.smallFont as CTFont))
+                    .foregroundStyle(Color(nsColor: palette.dimmed))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, OutputView.inset)
+                    .padding(.top, 6)
             }
             promptBar(palette)
         }
@@ -342,8 +353,13 @@ struct TerminalPaneView: View {
         .opacity(isSplit && !isActive ? 0.8 : 1)
         .sheet(isPresented: $pane.showsHistory) {
             HistoryView(repository: session.history,
+                        currentDirectory: session.workingDirectory,
                         onInsert: { command in pane.input = command },
                         onRun: { command in center.rerun(command, in: pane) })
+        }
+        .onChange(of: pane.input) { _, input in
+            historySuggestion = historyIndex == nil
+                ? HistorySuggestion.match(input, in: session.recentCommands(limit: 300)) : nil
         }
         .onChange(of: dispatcher.suggestion) { _, suggestion in
             // Пропозиція AI потрапляє в рядок вводу, але не виконується без Enter.
@@ -414,6 +430,7 @@ struct TerminalPaneView: View {
                         onEscape: { pane.input = ""; historyIndex = nil; dispatcher.dismissSuggestion() },
                         onFocus: { center.workspace.activate(pane) },
                         onComplete: completionHandler,
+                        onAcceptSuggestion: { historySuggestion },
                         colorize: { [dialect = session.dialect] text in
                             // ЛР8: рядок вводу підсвічується тим самим інтерпретатором, що й вивід.
                             SyntaxHighlighter.colors(for: text, palette: palette, dialect: dialect)
