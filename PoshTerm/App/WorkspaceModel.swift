@@ -11,6 +11,29 @@ final class TerminalPane: ObservableObject, Identifiable {
     @Published var showsHistory = false
     /// Курсова: таблиця об'єктів від :grid, показана поверх панелі.
     @Published var grid: ObjectTable?
+    /// Курсова: показувати лише команди з помилками (⇧⌘E).
+    @Published var showsOnlyFailures = false
+    /// Курсова: блок, до якого перейти (⌘↑ / ⌘↓); `revision` змінюється на кожен перехід.
+    @Published private(set) var focusedBlock: (id: UUID, revision: Int)?
+
+    /// Блоки, які зараз видно в панелі (з урахуванням фільтра «лише помилки»).
+    var visibleBlocks: [OutputBlock] {
+        guard showsOnlyFailures else { return session.blocks }
+        return session.blocks.filter { !$0.isSystem && ($0.isRunning || $0.exitCode != 0) }
+    }
+
+    /// Перейти до попереднього (`-1`) або наступного (`+1`) блоку команди. `false` — далі блоків немає.
+    @discardableResult
+    func moveBlockFocus(by step: Int) -> Bool {
+        let commands = visibleBlocks.filter { !$0.isSystem }
+        guard !commands.isEmpty else { return false }
+        let current = focusedBlock.flatMap { focus in commands.firstIndex { $0.id == focus.id } }
+        let start = current ?? (step < 0 ? commands.count : -1)
+        let target = start + step
+        guard commands.indices.contains(target) else { return false }
+        focusedBlock = (commands[target].id, (focusedBlock?.revision ?? 0) + 1)
+        return true
+    }
     @Published private(set) var isClosed = false
 
     var session: TerminalSession { dispatcher.session }

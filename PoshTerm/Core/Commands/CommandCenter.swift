@@ -64,6 +64,10 @@ final class CommandCenter: ObservableObject {
         var list: [any TerminalCommand] = [
             ClearScreenCommand(session: pane.session),
             InterruptCommand(dispatcher: pane.dispatcher),
+            MoveBlockFocusCommand(step: -1, pane: pane),
+            MoveBlockFocusCommand(step: 1, pane: pane),
+            CopyBlockOutputCommand(pane: pane),
+            ToggleFailuresFilterCommand(pane: pane),
             NewTabCommand(workspace: workspace),
             NewPrivateTabCommand(workspace: workspace),
             SplitPaneCommand(workspace: workspace),
@@ -73,7 +77,7 @@ final class CommandCenter: ObservableObject {
             SelectTabCommand(offset: -1, workspace: workspace),
         ]
         if workspace.canOpenTab(backend: .zsh) {
-            list.insert(NewShellTabCommand(.zsh, workspace: workspace), at: 4)
+            list.insert(NewShellTabCommand(.zsh, workspace: workspace), at: 8)
         }
         list += ExecutionMode.allCases.map { SetExecutionModeCommand($0, dispatcher: pane.dispatcher) }
         if pane.makeBackend != nil {

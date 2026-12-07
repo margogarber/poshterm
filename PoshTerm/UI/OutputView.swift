@@ -11,9 +11,12 @@ struct OutputView: NSViewRepresentable {
     let revision: Int
     /// Мова інтерфейсу (ЛР8): інша мова — інші входи вигляду, тож підписи блоків перемальовуються.
     var language: AppLanguage = AppLanguage.current
+    /// Курсова: блок, до якого перейти (⌘↑ / ⌘↓).
+    var focus: (id: UUID, revision: Int)? = nil
 
     final class Coordinator {
         var signature: Int?
+        var focusRevision = 0
         /// Курсова: дописує в NSTextView лише нові рядки замість перемальовування всього виводу.
         let renderer = IncrementalOutputRenderer()
     }
@@ -36,9 +39,10 @@ struct OutputView: NSViewRepresentable {
             hasher.combine(last.exitCode)
         }
         let signature = hasher.finalize()
-        guard signature != context.coordinator.signature,
-              let textView = scrollView.documentView as? NSTextView,
+        guard let textView = scrollView.documentView as? NSTextView,
               let storage = textView.textStorage else { return }
+        defer { scrollToFocus(textView, storage: storage, coordinator: context.coordinator) }
+        guard signature != context.coordinator.signature else { return }
         context.coordinator.signature = signature
         textView.selectedTextAttributes = [.backgroundColor: palette.selection]
         // Стиль змінився (тема, мова) — усе заново; інакше лише хвіст, що змінився.
@@ -49,6 +53,19 @@ struct OutputView: NSViewRepresentable {
         context.coordinator.renderer.update(storage, blocks: blocks, palette: palette, styleKey: style.finalize())
         storage.endEditing()
         textView.scrollToEndOfDocument(nil)
+    }
+
+    /// Курсова: прокрутити до рядка команди вибраного блоку і коротко підсвітити його.
+    private func scrollToFocus(_ textView: NSTextView, storage: NSTextStorage, coordinator: Coordinator) {
+        guard let focus, focus.revision != coordinator.focusRevision,
+              var location = coordinator.renderer.starts[focus.id] else { return }
+        coordinator.focusRevision = focus.revision
+        let text = storage.string as NSString
+        guard location < text.length else { return }
+        if text.character(at: location) == 10 { location += 1 }       // порожній рядок-роздільник між блоками
+        let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
+        textView.scrollRangeToVisible(line)
+        textView.showFindIndicator(for: line)
     }
 }
 
@@ -67,6 +84,8 @@ final class IncrementalOutputRenderer {
 
     /// Скільки разів текст будувався повністю — для тестів.
     private(set) var fullRebuilds = 0
+    /// Де в тексті починається кожен блок — для переходу ⌘↑ / ⌘↓.
+    private(set) var starts: [UUID: Int] = [:]
 
     func update(_ text: NSMutableAttributedString, blocks: [OutputBlock], palette: SyntaxPalette, styleKey: Int) {
         let prefixMatches = blocks.count >= stableIds.count
@@ -77,6 +96,7 @@ final class IncrementalOutputRenderer {
             stableIds = []
             stableLength = 0
             active = nil
+            starts = [:]
             fullRebuilds += 1
         }
 
@@ -100,6 +120,7 @@ final class IncrementalOutputRenderer {
         let base = stableIds.count
         for (offset, block) in tail.enumerated() {
             let rendered = OutputRenderer.renderBlock(block, index: base + offset, palette: palette)
+            starts[block.id] = text.length
             text.append(rendered.text)
             let finished = block.isSystem || !block.isRunning
             if stillStable, finished {
