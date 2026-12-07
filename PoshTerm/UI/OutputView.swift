@@ -14,6 +14,8 @@ struct OutputView: NSViewRepresentable {
 
     final class Coordinator {
         var signature: Int?
+        /// Курсова: дописує в NSTextView лише нові рядки замість перемальовування всього виводу.
+        let renderer = IncrementalOutputRenderer()
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -35,11 +37,81 @@ struct OutputView: NSViewRepresentable {
         }
         let signature = hasher.finalize()
         guard signature != context.coordinator.signature,
-              let textView = scrollView.documentView as? NSTextView else { return }
+              let textView = scrollView.documentView as? NSTextView,
+              let storage = textView.textStorage else { return }
         context.coordinator.signature = signature
         textView.selectedTextAttributes = [.backgroundColor: palette.selection]
-        textView.textStorage?.setAttributedString(OutputRenderer.render(blocks, palette: palette))
+        // Стиль змінився (тема, мова) — усе заново; інакше лише хвіст, що змінився.
+        var style = Hasher()
+        style.combine(revision)
+        style.combine(language.rawValue)
+        storage.beginEditing()
+        context.coordinator.renderer.update(storage, blocks: blocks, palette: palette, styleKey: style.finalize())
+        storage.endEditing()
         textView.scrollToEndOfDocument(nil)
+    }
+}
+
+/// Курсова — продуктивність виводу.
+///
+/// Раніше кожен новий рядок перебудовував текст УСІХ блоків (O(n) на рядок, O(n²) на довгий вивід:
+/// `Get-ChildItem -Recurse ~` помітно гальмував). Тепер завершені блоки не перемальовуються ніколи,
+/// а в блок, що виконується, дописуються лише нові рядки перед його підписом «⋯ виконується».
+final class IncrementalOutputRenderer {
+    private var styleKey: Int?
+    /// Завершені блоки на початку, уже намальовані в тексті, і довжина їхнього тексту (UTF-16).
+    private var stableIds: [UUID] = []
+    private var stableLength = 0
+    /// Блок, що виконується, наприкінці тексту: скільки рядків уже намальовано і довжина підпису.
+    private var active: (id: UUID, lineCount: Int, footerLength: Int)?
+
+    /// Скільки разів текст будувався повністю — для тестів.
+    private(set) var fullRebuilds = 0
+
+    func update(_ text: NSMutableAttributedString, blocks: [OutputBlock], palette: SyntaxPalette, styleKey: Int) {
+        let prefixMatches = blocks.count >= stableIds.count
+            && zip(blocks, stableIds).allSatisfy { $0.id == $1 }
+        if styleKey != self.styleKey || !prefixMatches {
+            self.styleKey = styleKey
+            text.setAttributedString(NSAttributedString())
+            stableIds = []
+            stableLength = 0
+            active = nil
+            fullRebuilds += 1
+        }
+
+        let tail = blocks[stableIds.count...]
+        // Найчастіший випадок: та сама команда ще виконується і дала нові рядки.
+        if tail.count == 1, let block = tail.first, block.isRunning,
+           let active, active.id == block.id, block.lines.count >= active.lineCount {
+            let footerStart = text.length - active.footerLength
+            let piece = OutputRenderer.lines(block.lines[active.lineCount...], palette: palette)
+            let footer = OutputRenderer.footer(for: block, palette: palette)
+            text.replaceCharacters(in: NSRange(location: footerStart, length: active.footerLength), with: piece)
+            text.append(footer)
+            self.active = (block.id, block.lines.count, footer.length)
+            return
+        }
+
+        // Інакше перемальовуємо хвіст після завершених блоків.
+        text.deleteCharacters(in: NSRange(location: stableLength, length: text.length - stableLength))
+        active = nil
+        var stillStable = true
+        let base = stableIds.count
+        for (offset, block) in tail.enumerated() {
+            let rendered = OutputRenderer.renderBlock(block, index: base + offset, palette: palette)
+            text.append(rendered.text)
+            let finished = block.isSystem || !block.isRunning
+            if stillStable, finished {
+                stableIds.append(block.id)
+                stableLength += rendered.text.length
+            } else {
+                stillStable = false
+                if block.isRunning, offset == tail.count - 1 {
+                    active = (block.id, block.lines.count, rendered.footerLength)
+                }
+            }
+        }
     }
 }
 
@@ -48,38 +120,53 @@ struct OutputView: NSViewRepresentable {
 enum OutputRenderer {
     static func render(_ blocks: [OutputBlock], palette: SyntaxPalette) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        let plain: [NSAttributedString.Key: Any] = [.font: palette.font, .foregroundColor: palette.foreground]
-        let error: [NSAttributedString.Key: Any] = [.font: palette.font, .foregroundColor: palette.error]
-
         for (index, block) in blocks.enumerated() {
-            if block.isSystem {
-                for line in block.lines {
-                    let attributes: [NSAttributedString.Key: Any] = [
-                        .font: palette.smallFont,
-                        .foregroundColor: line.isError ? palette.error : palette.dimmed,
-                    ]
-                    result.append(NSAttributedString(string: line.text + "\n", attributes: attributes))
-                }
-                continue
-            }
-            if index > 0 { result.append(NSAttributedString(string: "\n", attributes: plain)) }
-
-            // Промпт і лексер — мовою оболонки, у якій виконувалась команда (PowerShell або zsh, ЛР8).
-            let dialect = block.kind == .directive ? ShellDialect.powershell : block.dialect
-            result.append(NSAttributedString(string: block.dialect.prompt(block.directory) + " ",
-                                             attributes: [.font: palette.boldFont, .foregroundColor: palette.dimmed]))
-            result.append(SyntaxHighlighter.highlight(block.command, palette: palette, dialect: dialect))
-            result.append(NSAttributedString(string: "\n", attributes: plain))
-
-            for line in block.lines {
-                result.append(NSAttributedString(string: line.text + "\n", attributes: line.isError ? error : plain))
-            }
-            result.append(footer(for: block, palette: palette))
+            result.append(renderBlock(block, index: index, palette: palette).text)
         }
         return result
     }
 
-    private static func footer(for block: OutputBlock, palette: SyntaxPalette) -> NSAttributedString {
+    /// Один блок; `footerLength` — довжина підпису в кінці (для блоку, що виконується, його замінюють).
+    static func renderBlock(_ block: OutputBlock, index: Int,
+                            palette: SyntaxPalette) -> (text: NSAttributedString, footerLength: Int) {
+        let result = NSMutableAttributedString()
+        let plain: [NSAttributedString.Key: Any] = [.font: palette.font, .foregroundColor: palette.foreground]
+
+        if block.isSystem {
+            for line in block.lines {
+                let attributes: [NSAttributedString.Key: Any] = [
+                    .font: palette.smallFont,
+                    .foregroundColor: line.isError ? palette.error : palette.dimmed,
+                ]
+                result.append(NSAttributedString(string: line.text + "\n", attributes: attributes))
+            }
+            return (result, 0)
+        }
+        if index > 0 { result.append(NSAttributedString(string: "\n", attributes: plain)) }
+
+        // Промпт і лексер — мовою оболонки, у якій виконувалась команда (PowerShell або zsh, ЛР8).
+        let dialect = block.kind == .directive ? ShellDialect.powershell : block.dialect
+        result.append(NSAttributedString(string: block.dialect.prompt(block.directory) + " ",
+                                         attributes: [.font: palette.boldFont, .foregroundColor: palette.dimmed]))
+        result.append(SyntaxHighlighter.highlight(block.command, palette: palette, dialect: dialect))
+        result.append(NSAttributedString(string: "\n", attributes: plain))
+        result.append(lines(block.lines[...], palette: palette))
+        let footer = footer(for: block, palette: palette)
+        result.append(footer)
+        return (result, footer.length)
+    }
+
+    static func lines(_ lines: ArraySlice<OutputLine>, palette: SyntaxPalette) -> NSAttributedString {
+        let plain: [NSAttributedString.Key: Any] = [.font: palette.font, .foregroundColor: palette.foreground]
+        let error: [NSAttributedString.Key: Any] = [.font: palette.font, .foregroundColor: palette.error]
+        let result = NSMutableAttributedString()
+        for line in lines {
+            result.append(NSAttributedString(string: line.text + "\n", attributes: line.isError ? error : plain))
+        }
+        return result
+    }
+
+    static func footer(for block: OutputBlock, palette: SyntaxPalette) -> NSAttributedString {
         let small = palette.smallFont
         guard let code = block.exitCode else {
             return NSAttributedString(string: L("⋯ виконується · %@", block.engineTitle) + "\n",
