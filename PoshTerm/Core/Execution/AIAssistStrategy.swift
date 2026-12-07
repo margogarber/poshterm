@@ -24,6 +24,9 @@ final class AIAssistStrategy: ExecutionStrategy {
     let kind: ExecutionKind = .ai
     private let assistant: any CommandAssistant
     private var request: Task<CommandSuggestion, any Error>?
+    /// Курсова: додатковий контекст для наступного запиту (вивід команди, що завершилась помилкою).
+    /// У блоці виводу показується лише короткий запит, а модель отримує ще й цей текст.
+    var pendingContext: String?
 
     init(assistant: any CommandAssistant) {
         self.assistant = assistant
@@ -42,13 +45,16 @@ final class AIAssistStrategy: ExecutionStrategy {
     func execute(_ request: ExecutionRequest, output: any ExecutionOutput) async -> ExecutionResult {
         output.write(L("Запит до локальної моделі %@…", assistant.modelName), isError: false)
         let assistant = self.assistant
-        let question = AssistantRequest(task: request.input, workingDirectory: request.workingDirectory)
-        let task = Task { try await assistant.suggest(question) }
-        self.request = task
+        let context = pendingContext
+        pendingContext = nil
+        let task = context.map { request.input + "\n\n" + $0 } ?? request.input
+        let question = AssistantRequest(task: task, workingDirectory: request.workingDirectory)
+        let call = Task { try await assistant.suggest(question) }
+        self.request = call
         defer { self.request = nil }
 
         do {
-            var suggestion = try await task.value
+            var suggestion = try await call.value
             suggestion.command = suggestion.command.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !suggestion.command.isEmpty else {
                 output.write(L("Модель не запропонувала команду. Спробуйте описати задачу інакше."), isError: true)

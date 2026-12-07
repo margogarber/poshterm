@@ -329,6 +329,24 @@ struct TerminalPaneView: View {
                 suggestionBar(suggestion, palette: palette)
             } else if let danger = SyntaxHighlighter.analyze(pane.input, dialect: session.dialect).dangerousCommand {
                 dangerBar(danger)
+            } else if pane.input.isEmpty, !session.isExecuting,
+                      let failed = ErrorExplanation.lastFailedBlock(in: session.blocks) {
+                // Курсова: команда впала — одна кнопка, щоб AI пояснив чому і запропонував виправлення.
+                HStack(spacing: 8) {
+                    Image(systemName: "xmark.octagon").foregroundStyle(Color(nsColor: palette.error))
+                    Text(L("«%@» завершилась з кодом %ld", failed.command, failed.exitCode ?? 1))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button(L("Пояснити помилку (AI)"), systemImage: "sparkles") {
+                        center.perform(ExplainErrorCommand(pane: pane))
+                    }
+                    .help(L("Локальна модель Ollama пояснить причину і запропонує виправлену команду (⌥⌘E)"))
+                }
+                .font(Font(palette.smallFont as CTFont))
+                .foregroundStyle(Color(nsColor: palette.dimmed))
+                .padding(.horizontal, OutputView.inset)
+                .padding(.top, 6)
             } else if isActive, let historySuggestion {
                 Text(L("↪ %@   → — вставити", historySuggestion))
                     .font(Font(palette.smallFont as CTFont))
