@@ -18,6 +18,8 @@ final class CommandCenter: ObservableObject {
     let completion: (any CompletionProvider)?
     /// Таблиці об'єктів для :grid (курсова); у тестах — `nil`.
     let objectTables: (any ObjectTableProvider)?
+    /// Синтаксис команд для панелі довідки (курсова); у тестах — `nil`.
+    let commandSyntax: (any CommandSyntaxProvider)?
     @Published var showsPalette = false
     /// Вікно «Сесії сервера» (ЛР9).
     @Published var showsServerSessions = false
@@ -27,13 +29,14 @@ final class CommandCenter: ObservableObject {
 
     init(workspace: WorkspaceModel, invoker: CommandInvoker = CommandInvoker(), theme: ThemeStore? = nil,
          helpCards: (any HelpCardRepository)? = nil, completion: (any CompletionProvider)? = nil,
-         objectTables: (any ObjectTableProvider)? = nil) {
+         objectTables: (any ObjectTableProvider)? = nil, commandSyntax: (any CommandSyntaxProvider)? = nil) {
         self.workspace = workspace
         self.invoker = invoker
         self.theme = theme
         self.helpCards = helpCards
         self.completion = completion
         self.objectTables = objectTables
+        self.commandSyntax = commandSyntax
         // Зміна мови (ЛР8) — меню «Термінал» перебудовується з новими назвами команд.
         LanguageStore.shared.$language
             .dropFirst()
@@ -69,6 +72,7 @@ final class CommandCenter: ObservableObject {
             CopyBlockOutputCommand(pane: pane),
             ToggleFailuresFilterCommand(pane: pane),
             ExplainErrorCommand(pane: pane),
+            ToggleHelpPanelCommand(pane: pane),
             NewTabCommand(workspace: workspace),
             NewPrivateTabCommand(workspace: workspace),
             SplitPaneCommand(workspace: workspace),
@@ -78,7 +82,7 @@ final class CommandCenter: ObservableObject {
             SelectTabCommand(offset: -1, workspace: workspace),
         ]
         if workspace.canOpenTab(backend: .zsh) {
-            list.insert(NewShellTabCommand(.zsh, workspace: workspace), at: 9)
+            list.insert(NewShellTabCommand(.zsh, workspace: workspace), at: 10)
         }
         list += ExecutionMode.allCases.map { SetExecutionModeCommand($0, dispatcher: pane.dispatcher) }
         if pane.makeBackend != nil {

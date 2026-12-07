@@ -17,7 +17,8 @@ struct TerminalWindowView: View {
             theme: environment.theme,
             helpCards: environment.helpCards,
             completion: environment.completion,
-            objectTables: environment.completion))
+            objectTables: environment.completion,
+            commandSyntax: environment.completion))
     }
 
     var body: some View {
@@ -302,9 +303,13 @@ struct TerminalPaneView: View {
     @State private var historyIndex: Int?
     /// Курсова: підказка з історії для набраного тексту.
     @State private var historySuggestion: String?
+    /// Курсова: панель довідки — команда в рядку вводу і її синтаксис від PowerShell (кеш за назвою).
+    @State private var helpTopic: String?
+    @State private var syntaxCache: [String: CommandSyntax] = [:]
 
     var body: some View {
         let palette = theme.palette
+        HStack(spacing: 0) {
         VStack(spacing: 0) {
             if isSplit {
                 paneHeader(palette)
@@ -359,6 +364,18 @@ struct TerminalPaneView: View {
             }
             promptBar(palette)
         }
+            if pane.showsHelp {
+                Divider()
+                HelpPanel(topic: helpTopic,
+                          card: helpTopic.flatMap { topic in
+                              try? center.helpCards?.card(for: syntaxCache[topic]?.name ?? topic)
+                          },
+                          syntax: helpTopic.flatMap { syntaxCache[$0] },
+                          palette: palette,
+                          onInsertExample: { pane.input = $0 },
+                          onClose: { pane.showsHelp = false })
+            }
+        }
         .background(Color(nsColor: palette.background).opacity(theme.profile.opacity))
         .overlay {
             // Активна панель розділеного вікна підсвічена рамкою, неактивна — трохи притлумлена.
@@ -375,7 +392,14 @@ struct TerminalPaneView: View {
                         onInsert: { command in pane.input = command },
                         onRun: { command in center.rerun(command, in: pane) })
         }
+        .onChange(of: pane.showsHelp) { _, shown in
+            if shown {
+                helpTopic = nil
+                updateHelpTopic(pane.input)
+            }
+        }
         .onChange(of: pane.input) { _, input in
+            updateHelpTopic(input)
             historySuggestion = historyIndex == nil
                 ? HistorySuggestion.match(input, in: session.recentCommands(limit: 300)) : nil
         }
@@ -551,6 +575,19 @@ struct TerminalPaneView: View {
             return
         }
         historyIndex = nil
+    }
+
+    /// Курсова: команда в рядку вводу (остання в конвеєрі) → тема панелі довідки; синтаксис — від pwsh.
+    private func updateHelpTopic(_ input: String) {
+        guard pane.showsHelp else { return }
+        let topic = SyntaxHighlighter.analyze(input, dialect: session.dialect).commands.last?.name
+        guard topic != helpTopic else { return }
+        helpTopic = topic
+        guard let topic, session.dialect == .powershell, syntaxCache[topic] == nil,
+              let provider = center.commandSyntax else { return }
+        Task { @MainActor in
+            if let syntax = await provider.syntax(for: topic) { syntaxCache[topic] = syntax }
+        }
     }
 
     /// Tab: доповнення PowerShell (TabExpansion2). Для zsh — `nil`: Tab лише подає звуковий сигнал.
