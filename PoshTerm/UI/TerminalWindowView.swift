@@ -15,7 +15,8 @@ struct TerminalWindowView: View {
                 makePrivatePane: { directory in environment.makePane(in: directory, isPrivate: true) },
                 makeBackendPane: { directory, kind in environment.makePane(in: directory, backend: kind) }),
             theme: environment.theme,
-            helpCards: environment.helpCards))
+            helpCards: environment.helpCards,
+            completion: environment.completion))
     }
 
     var body: some View {
@@ -399,6 +400,7 @@ struct TerminalPaneView: View {
                         onHistory: navigateHistory,
                         onEscape: { pane.input = ""; historyIndex = nil; dispatcher.dismissSuggestion() },
                         onFocus: { center.workspace.activate(pane) },
+                        onComplete: completionHandler,
                         colorize: { [dialect = session.dialect] text in
                             // ЛР8: рядок вводу підсвічується тим самим інтерпретатором, що й вивід.
                             SyntaxHighlighter.colors(for: text, palette: palette, dialect: dialect)
@@ -491,6 +493,13 @@ struct TerminalPaneView: View {
             return
         }
         historyIndex = nil
+    }
+
+    /// Tab: доповнення PowerShell (TabExpansion2). Для zsh — `nil`: Tab лише подає звуковий сигнал.
+    private var completionHandler: (@MainActor (String, Int) async -> CompletionResult?)? {
+        guard session.dialect == .powershell, let provider = center.completion else { return nil }
+        let directory = session.workingDirectory
+        return { text, cursor in await provider.complete(text, cursor: cursor, directory: directory) }
     }
 
     /// ↑ — старіша команда, ↓ — новіша; після найновішої — порожній рядок.
