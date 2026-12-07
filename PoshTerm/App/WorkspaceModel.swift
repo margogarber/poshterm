@@ -13,6 +13,8 @@ final class TerminalPane: ObservableObject, Identifiable {
     @Published var grid: ObjectTable?
     /// Курсова: показувати лише команди з помилками (⇧⌘E).
     @Published var showsOnlyFailures = false
+    /// Курсова: бічна панель довідки (⌘/).
+    @Published var showsHelp = false
     /// Курсова: блок, до якого перейти (⌘↑ / ⌘↓); `revision` змінюється на кожен перехід.
     @Published private(set) var focusedBlock: (id: UUID, revision: Int)?
 

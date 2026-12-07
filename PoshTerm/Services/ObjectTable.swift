@@ -98,3 +98,49 @@ extension PwshCompletionService: ObjectTableProvider {
                                     isTruncated: payload.more ?? false))
     }
 }
+
+// MARK: - Курсова: синтаксис команди для панелі довідки
+
+/// Синтаксис команди від самої оболонки (Get-Command -Syntax).
+struct CommandSyntax: Equatable, Sendable {
+    /// Повна назва (аліас `ls` → `Get-ChildItem`).
+    var name: String
+    var syntax: String
+}
+
+@MainActor
+protocol CommandSyntaxProvider: AnyObject {
+    func syntax(for command: String) async -> CommandSyntax?
+}
+
+extension PwshCompletionService: CommandSyntaxProvider {
+    func syntax(for command: String) async -> CommandSyntax? {
+        let json = await evaluate(timeout: Self.timeout) { marker in
+            Self.syntaxScript(command: command, marker: marker)
+        }
+        return json.flatMap(Self.parseSyntax)
+    }
+
+    static func syntaxScript(command: String, marker: String) -> String {
+        let body = [
+            "$__c = Get-Command \(quoted(command)) -ErrorAction SilentlyContinue | Select-Object -First 1",
+            // ResolvedCommand буває порожнім, поки модуль командлета не завантажено, тому — за Definition.
+            "if ($__c -and $__c.CommandType -eq 'Alias') { $__c = Get-Command $__c.Definition -ErrorAction SilentlyContinue | Select-Object -First 1 }",
+            "if (-not $__c) { '{\"missing\":1}'; return }",
+            "[ordered]@{ name = $__c.Name; syntax = (Get-Command $__c.Name -Syntax | Out-String -Width 120).Trim() } | ConvertTo-Json -Compress",
+        ].joined(separator: "; ")
+        return ["& { try { \(body) } catch { [ordered]@{ error = $_.Exception.Message } | ConvertTo-Json -Compress } }",
+                "'\(marker)'", "", ""].joined(separator: "\n")
+    }
+
+    private struct SyntaxPayload: Decodable {
+        var name: String?
+        var syntax: String?
+    }
+
+    static func parseSyntax(_ json: String) -> CommandSyntax? {
+        guard let payload = try? JSONDecoder().decode(SyntaxPayload.self, from: Data(json.utf8)),
+              let name = payload.name, !name.isEmpty else { return nil }
+        return CommandSyntax(name: name, syntax: payload.syntax ?? "")
+    }
+}
